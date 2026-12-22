@@ -25,7 +25,9 @@ def get_me(
     return service.get_me(db, current_user.id)
 
 
-@router.patch("/update", response_model=UserResponse, summary="Update the authenticated user profile")
+@router.patch(
+    "/update", response_model=UserResponse, summary="Update the authenticated user profile"
+)
 def update_me(
     payload: UpdateMeRequest,
     current_user: User = Depends(get_current_user),
