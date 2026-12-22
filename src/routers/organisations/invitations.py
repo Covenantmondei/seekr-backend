@@ -45,7 +45,7 @@ def accept_invitation(
 
 
 @router.post(
-    "",
+    "new-invite",
     response_model=InvitationResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Invite a user to join an organisation",
@@ -64,7 +64,7 @@ def create_invitation(
 
 
 @router.get(
-    "",
+    "/all-invites",
     response_model=list[InvitationResponse],
     summary="List organisation invitations",
 )
@@ -81,7 +81,7 @@ def list_invitations(
 
 
 @router.delete(
-    "/{invitation_id}",
+    "/{invitation_id}/del",
     response_model=InvitationResponse,
     summary="Revoke a pending organisation invitation",
 )

@@ -18,7 +18,7 @@ router = APIRouter(
 
 
 @router.get(
-    "",
+    "/all",
     response_model=list[OrganisationMemberResponse],
     summary="List active members of an organisation",
 )
@@ -31,7 +31,7 @@ def list_members(
 
 
 @router.patch(
-    "/{member_id}",
+    "/{member_id}/update",
     response_model=OrganisationMemberResponse,
     summary="Change a member's organisation role",
 )
@@ -48,7 +48,7 @@ def update_member_role(
 
 
 @router.delete(
-    "/{member_id}",
+    "/{member_id}/remove",
     response_model=MessageResponse,
     summary="Remove a member from an organisation (or leave)",
 )
