@@ -31,7 +31,7 @@ JOB_WRITE_ROLES = (
 
 
 @router.post(
-    "",
+    "/new",
     response_model=JobResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a draft job vacancy",
@@ -46,7 +46,7 @@ def create_job(
 
 
 @router.get(
-    "",
+    "/all",
     response_model=PaginatedResponse[JobResponse],
     summary="List job vacancies for an organisation",
 )
@@ -72,7 +72,7 @@ def list_org_jobs(
 
 
 @router.get(
-    "/{job_id}",
+    "/{job_id}/detail",
     response_model=JobResponse,
     summary="Get an organisation job vacancy",
 )
@@ -86,7 +86,7 @@ def get_org_job(
 
 
 @router.patch(
-    "/{job_id}",
+    "/{job_id}/update",
     response_model=JobResponse,
     summary="Edit a job vacancy",
 )
