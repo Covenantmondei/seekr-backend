@@ -1,8 +1,16 @@
+import html
 import logging
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
+
+from core.config import get_settings
+from core.exceptions import AppException
+
 logger = logging.getLogger("seekr.email")
+
+BREVO_SEND_EMAIL_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 @dataclass(frozen=True)
@@ -17,20 +25,87 @@ class EmailSender(Protocol):
     def send(self, message: EmailMessage) -> None: ...
 
 
-class ConsoleEmailSender:
-    """Development email sender that logs messages instead of sending SMTP."""
+class BrevoEmailSender:
+    """Transactional email sender backed by Brevo's REST API."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        sender_email: str,
+        sender_name: str = "Seekr",
+        timeout_seconds: float = 15.0,
+    ) -> None:
+        self.api_key = api_key
+        self.sender_email = sender_email
+        self.sender_name = sender_name
+        self.timeout_seconds = timeout_seconds
 
     def send(self, message: EmailMessage) -> None:
+        payload: dict[str, object] = {
+            "sender": {"email": self.sender_email, "name": self.sender_name},
+            "to": [{"email": message.to}],
+            "subject": message.subject,
+            "textContent": message.body,
+        }
+        if message.html_body is not None:
+            payload["htmlContent"] = message.html_body
+
+        headers = {
+            "api-key": self.api_key,
+            "accept": "application/json",
+            "content-type": "application/json",
+        }
+
+        try:
+            response = httpx.post(
+                BREVO_SEND_EMAIL_URL,
+                json=payload,
+                headers=headers,
+                timeout=self.timeout_seconds,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Brevo email request failed for to=%s: %s", message.to, type(exc).__name__)
+            raise AppException(
+                "Failed to send email.",
+                code="EMAIL_DELIVERY_ERROR",
+                status_code=502,
+            ) from exc
+
+        if response.status_code >= 400:
+            logger.error(
+                "Brevo email rejected | status=%s | to=%s | subject=%s",
+                response.status_code,
+                message.to,
+                message.subject,
+            )
+            raise AppException(
+                "Failed to send email.",
+                code="EMAIL_DELIVERY_ERROR",
+                status_code=502,
+            )
+
+        message_id = None
+        try:
+            message_id = response.json().get("messageId")
+        except ValueError:
+            message_id = None
         logger.info(
-            "EMAIL SENT | to=%s | subject=%s\n%s",
+            "Brevo email sent | to=%s | subject=%s | message_id=%s",
             message.to,
             message.subject,
-            message.body,
+            message_id,
         )
 
 
 def get_email_sender() -> EmailSender:
-    return ConsoleEmailSender()
+    settings = get_settings()
+    return BrevoEmailSender(
+        api_key=settings.brevo_api_key,
+        sender_email=settings.brevo_sender_email,
+        sender_name=settings.brevo_sender_name,
+        timeout_seconds=settings.brevo_timeout_seconds,
+    )
 
 
 def build_password_reset_email(
@@ -40,13 +115,33 @@ def build_password_reset_email(
     otp: str,
     expires_minutes: int,
 ) -> EmailMessage:
+    safe_name = html.escape(full_name)
+    safe_otp = html.escape(otp)
     body = (
         f"Hi {full_name},\n\n"
         f"Your Seekr password reset code is: {otp}\n\n"
         f"This code expires in {expires_minutes} minutes.\n\n"
         "If you did not request a password reset, you can safely ignore this email.\n"
     )
-    return EmailMessage(to=to, subject="Your Seekr password reset code", body=body)
+    html_body = (
+        "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+        "max-width: 520px; margin: 0 auto; color: #111827;'>"
+        f"<p>Hi {safe_name},</p>"
+        "<p>Use the verification code below to reset your Seekr password:</p>"
+        f"<p style='font-size: 28px; font-weight: 700; letter-spacing: 6px; "
+        f"background: #f3f4f6; padding: 14px 20px; border-radius: 8px; "
+        f"display: inline-block; margin: 8px 0;'>{safe_otp}</p>"
+        f"<p>This code expires in {expires_minutes} minutes.</p>"
+        "<p style='color: #6b7280; font-size: 13px;'>"
+        "If you did not request a password reset, you can safely ignore this email.</p>"
+        "</div>"
+    )
+    return EmailMessage(
+        to=to,
+        subject="Your Seekr password reset code",
+        body=body,
+        html_body=html_body,
+    )
 
 
 def build_organisation_invitation_email(
@@ -59,6 +154,10 @@ def build_organisation_invitation_email(
     frontend_url: str,
 ) -> EmailMessage:
     link = f"{frontend_url.rstrip('/')}/invitations/accept?token={token}"
+    safe_org = html.escape(organisation_name)
+    safe_role = html.escape(role)
+    safe_link = html.escape(link, quote=True)
+    safe_token = html.escape(token)
     body = (
         "Hello,\n\n"
         f"You have been invited to join {organisation_name} on Seekr as a {role}.\n\n"
@@ -68,8 +167,26 @@ def build_organisation_invitation_email(
         f"This invitation expires in {expires_days} days.\n"
         "If you were not expecting this invitation, you can safely ignore this email.\n"
     )
+    html_body = (
+        "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+        "max-width: 520px; margin: 0 auto; color: #111827;'>"
+        "<p>Hello,</p>"
+        f"<p>You have been invited to join <strong>{safe_org}</strong> on Seekr "
+        f"as a <strong>{safe_role}</strong>.</p>"
+        f"<p style='margin: 20px 0;'>"
+        f"<a href='{safe_link}' style='background: #111827; color: #ffffff; "
+        f"padding: 12px 20px; text-decoration: none; border-radius: 6px; "
+        f"display: inline-block;'>Accept Invitation</a></p>"
+        f"<p style='font-size: 13px; color: #374151;'>"
+        f"Or use this token: <code>{safe_token}</code></p>"
+        f"<p style='font-size: 13px; color: #6b7280;'>"
+        f"This invitation expires in {expires_days} days. "
+        "If you were not expecting this invitation, you can safely ignore this email.</p>"
+        "</div>"
+    )
     return EmailMessage(
         to=to,
         subject=f"Invitation to join {organisation_name} on Seekr",
         body=body,
+        html_body=html_body,
     )

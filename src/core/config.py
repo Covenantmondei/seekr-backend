@@ -34,7 +34,11 @@ class Settings(BaseSettings):
     invitation_expire_days: int = Field(default=7, ge=1)
 
     frontend_url: str = "http://localhost:3000"
-    email_backend: Literal["console"] = "console"
+
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Seekr"
+    brevo_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
 
     cloudinary_cloud_name: str = ""
     cloudinary_api_key: str = ""
@@ -68,7 +72,7 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY must be set to a random secret of at least 32 characters in prod."
             )
         if self.environment != "test":
-            missing = [
+            missing_cloudinary = [
                 name
                 for name, val in (
                     ("CLOUDINARY_CLOUD_NAME", self.cloudinary_cloud_name),
@@ -77,9 +81,22 @@ class Settings(BaseSettings):
                 )
                 if not val.strip()
             ]
-            if missing:
+            if missing_cloudinary:
                 raise ValueError(
-                    f"Missing required Cloudinary environment variables: {', '.join(missing)}"
+                    "Missing required Cloudinary environment variables: "
+                    f"{', '.join(missing_cloudinary)}"
+                )
+            missing_brevo = [
+                name
+                for name, val in (
+                    ("BREVO_API_KEY", self.brevo_api_key),
+                    ("BREVO_SENDER_EMAIL", self.brevo_sender_email),
+                )
+                if not val.strip()
+            ]
+            if missing_brevo:
+                raise ValueError(
+                    f"Missing required Brevo environment variables: {', '.join(missing_brevo)}"
                 )
         return self
 
