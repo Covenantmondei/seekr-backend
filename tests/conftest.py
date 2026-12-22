@@ -14,12 +14,48 @@ os.environ["DEBUG"] = "false"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-at-least-32-characters-long"
 
 from core.database import Base, register_sqlite_pragmas
-from core.dependencies import get_db, get_mailer
+from core.dependencies import get_db, get_mailer, get_storage
 from core.email import EmailMessage
 from core.models import load_all_models
+from core.storage import ResourceType, StoredAsset
 from main import create_app
 
 load_all_models()
+
+
+class InMemoryFileStorage:
+    """Offline test fake implementing FileStorage without touching disk."""
+
+    def __init__(self) -> None:
+        self.documents: dict[str, bytes] = {}
+        self.images: dict[str, tuple[bytes, str]] = {}
+
+    def save_document(self, key: str, data: bytes, content_type: str) -> StoredAsset:
+        del content_type
+        full_key = f"test/{key.strip('/')}"
+        self.documents[full_key] = data
+        return StoredAsset(key=full_key, url=None)
+
+    def save_public_image(self, key: str, data: bytes, content_type: str) -> StoredAsset:
+        del content_type
+        full_key = f"test/{key.strip('/')}"
+        url = f"https://res.cloudinary.com/test-cloud/image/upload/{full_key}"
+        self.images[full_key] = (data, url)
+        return StoredAsset(key=full_key, url=url)
+
+    def read(self, key: str) -> bytes:
+        if key not in self.documents:
+            raise FileNotFoundError(f"Stored file not found: {key}")
+        return self.documents[key]
+
+    def delete(self, key: str, *, resource_type: ResourceType = "raw") -> None:
+        if resource_type == "raw":
+            self.documents.pop(key, None)
+        else:
+            self.images.pop(key, None)
+
+    def exists(self, key: str) -> bool:
+        return key in self.documents
 
 
 class CapturingMailer:
@@ -76,9 +112,15 @@ def mailer() -> CapturingMailer:
 
 
 @pytest.fixture()
+def storage() -> InMemoryFileStorage:
+    return InMemoryFileStorage()
+
+
+@pytest.fixture()
 def client(
     test_db_session: Session,
     mailer: CapturingMailer,
+    storage: InMemoryFileStorage,
 ) -> Generator[TestClient]:
     app = create_app()
 
@@ -88,8 +130,12 @@ def client(
     def _override_get_mailer() -> CapturingMailer:
         return mailer
 
+    def _override_get_storage() -> InMemoryFileStorage:
+        return storage
+
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_mailer] = _override_get_mailer
+    app.dependency_overrides[get_storage] = _override_get_storage
 
     with TestClient(app) as test_client:
         yield test_client

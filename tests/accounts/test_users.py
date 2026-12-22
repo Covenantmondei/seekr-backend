@@ -27,7 +27,7 @@ def test_get_update_me_and_change_password(client: TestClient) -> None:
     assert body["organisations"] == []
 
     updated = client.patch(
-        "/api/users/me",
+        "/api/users/update",
         headers=headers,
         json={"full_name": "Ada Byron", "phone": "+447700900999"},
     )
@@ -36,7 +36,7 @@ def test_get_update_me_and_change_password(client: TestClient) -> None:
     assert updated.json()["phone"] == "+447700900999"
 
     wrong_pw = client.post(
-        "/api/users/me/change-password",
+        "/api/users/change-password",
         headers=headers,
         json={"current_password": "WrongPassword1!", "new_password": "NewPassword456!"},
     )
@@ -44,7 +44,7 @@ def test_get_update_me_and_change_password(client: TestClient) -> None:
     assert wrong_pw.json()["error"]["code"] == "INVALID_PASSWORD"
 
     changed = client.post(
-        "/api/users/me/change-password",
+        "/api/users/change-password",
         headers=headers,
         json={"current_password": "Password123!", "new_password": "NewPassword456!"},
     )

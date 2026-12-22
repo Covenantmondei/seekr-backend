@@ -48,12 +48,12 @@ def test_create_list_get_and_update_organisation(client: TestClient) -> None:
     assert listed.status_code == 200
     assert {item["id"] for item in listed.json()} == {first_org_id, second_org["id"]}
 
-    fetched = client.get(f"/api/organisations/{second_org['id']}", headers=headers)
+    fetched = client.get(f"/api/organisations/{second_org['id']}/details", headers=headers)
     assert fetched.status_code == 200
     assert fetched.json()["location"] == "Berlin"
 
     updated = client.patch(
-        f"/api/organisations/{second_org['id']}",
+        f"/api/organisations/{second_org['id']}/update",
         headers=headers,
         json={"name": "Acme Labs", "location": "Remote"},
     )

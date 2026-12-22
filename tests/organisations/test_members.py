@@ -132,7 +132,9 @@ def test_member_list_role_change_owner_guards_and_removal(
         headers=rec_headers,
     )
     assert leave.status_code == 200
-    assert client.get(f"/api/organisations/{org_id}", headers=rec_headers).status_code == 403
+    assert (
+        client.get(f"/api/organisations/{org_id}/details", headers=rec_headers).status_code == 403
+    )
 
     # Re-inviting a removed member reactivates them cleanly.
     reactivated_id = _invite_and_accept(
@@ -146,4 +148,6 @@ def test_member_list_role_change_owner_guards_and_removal(
         headers=owner_headers,
     )
     assert removed.status_code == 200
-    assert client.get(f"/api/organisations/{org_id}", headers=admin_headers).status_code == 403
+    assert (
+        client.get(f"/api/organisations/{org_id}/details", headers=admin_headers).status_code == 403
+    )

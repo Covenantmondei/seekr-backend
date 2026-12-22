@@ -44,10 +44,10 @@ def test_cross_tenant_isolation(client: TestClient, mailer: CapturingMailer) -> 
     ).json()["id"]
 
     # Org A owner cannot access Org B endpoints at all (403 ORG_ACCESS_DENIED).
-    assert client.get(f"/api/organisations/{org_b}", headers=a_headers).status_code == 403
+    assert client.get(f"/api/organisations/{org_b}/details", headers=a_headers).status_code == 403
     assert (
         client.patch(
-            f"/api/organisations/{org_b}", headers=a_headers, json={"name": "Hacked"}
+            f"/api/organisations/{org_b}/update", headers=a_headers, json={"name": "Hacked"}
         ).status_code
         == 403
     )
