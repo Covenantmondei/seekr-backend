@@ -45,7 +45,7 @@ def accept_invitation(
 
 
 @router.post(
-    "new-invite",
+    "/new-invite",
     response_model=InvitationResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Invite a user to join an organisation",
