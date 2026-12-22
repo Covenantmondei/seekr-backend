@@ -36,20 +36,51 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     email_backend: Literal["console"] = "console"
 
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
+    cloudinary_folder: str = "seekr"
+    cloudinary_signed_url_ttl: int = Field(default=300, ge=30, le=3600)
+
+    max_resume_size_mb: int = Field(default=5, ge=1, le=50)
+    max_logo_size_mb: int = Field(default=2, ge=1, le=20)
+
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    @property
+    def max_resume_size_bytes(self) -> int:
+        return self.max_resume_size_mb * 1024 * 1024
+
+    @property
+    def max_logo_size_bytes(self) -> int:
+        return self.max_logo_size_mb * 1024 * 1024
 
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
 
     @model_validator(mode="after")
-    def validate_production_secrets(self) -> "Settings":
+    def validate_required_secrets(self) -> "Settings":
         if self.environment == "prod" and (
             self.jwt_secret_key == DEFAULT_DEV_SECRET or len(self.jwt_secret_key) < 32
         ):
             raise ValueError(
                 "JWT_SECRET_KEY must be set to a random secret of at least 32 characters in prod."
             )
+        if self.environment != "test":
+            missing = [
+                name
+                for name, val in (
+                    ("CLOUDINARY_CLOUD_NAME", self.cloudinary_cloud_name),
+                    ("CLOUDINARY_API_KEY", self.cloudinary_api_key),
+                    ("CLOUDINARY_API_SECRET", self.cloudinary_api_secret),
+                )
+                if not val.strip()
+            ]
+            if missing:
+                raise ValueError(
+                    f"Missing required Cloudinary environment variables: {', '.join(missing)}"
+                )
         return self
 
 

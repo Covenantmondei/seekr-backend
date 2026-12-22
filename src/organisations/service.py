@@ -10,6 +10,7 @@ from core.database import ensure_utc, utcnow
 from core.email import EmailSender, build_organisation_invitation_email
 from core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from core.security import generate_opaque_token, hash_token
+from core.storage import FileStorage, validate_image_file
 from organisations.models import (
     InvitationStatus,
     Organisation,
@@ -190,6 +191,55 @@ def update_organisation(
         setattr(org, field, value)
     db.commit()
     db.refresh(org)
+    return org
+
+
+def upload_organisation_logo(
+    db: Session,
+    org_id: uuid.UUID,
+    storage: FileStorage,
+    *,
+    data: bytes,
+) -> Organisation:
+    settings = get_settings()
+    content_type = validate_image_file(
+        data,
+        max_size_bytes=settings.max_logo_size_bytes,
+        max_size_mb=settings.max_logo_size_mb,
+    )
+    org = _get_active_org_or_404(db, org_id)
+    old_public_id = org.logo_public_id
+
+    new_key = f"logos/{org.id}/{uuid.uuid4()}"
+    asset = storage.save_public_image(new_key, data, content_type)
+    try:
+        org.logo_url = asset.url
+        org.logo_public_id = asset.key
+        db.commit()
+        db.refresh(org)
+    except Exception:
+        db.rollback()
+        storage.delete(asset.key, resource_type="image")
+        raise
+
+    if old_public_id and old_public_id != asset.key:
+        storage.delete(old_public_id, resource_type="image")
+    return org
+
+
+def delete_organisation_logo(
+    db: Session,
+    org_id: uuid.UUID,
+    storage: FileStorage,
+) -> Organisation:
+    org = _get_active_org_or_404(db, org_id)
+    old_public_id = org.logo_public_id
+    org.logo_url = None
+    org.logo_public_id = None
+    db.commit()
+    db.refresh(org)
+    if old_public_id:
+        storage.delete(old_public_id, resource_type="image")
     return org
 
 

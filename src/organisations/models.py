@@ -53,6 +53,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     industry: Mapped[str | None] = mapped_column(String(120), nullable=True)
     location: Mapped[str | None] = mapped_column(String(200), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    logo_public_id: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     status: Mapped[OrganisationStatus] = mapped_column(
         Enum(OrganisationStatus, native_enum=False, length=24),
