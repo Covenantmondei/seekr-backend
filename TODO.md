@@ -15,14 +15,14 @@
 - Current user and profile endpoints
 - Role and permission dependencies
 
-### 2. Organisations (P0)
+### 2. Organisations (P0) ✅ 
 - Create organisation, edit profile
 - Personal organisation for independent recruiters
 - Invitations: create, email, accept, expire
 - Member list, role change, removal
 - Tenant isolation: every query scoped by organisation, with tests
 
-### 3. Jobs (P0)
+### 3. Jobs (P0) ✅ 
 - Create, edit, publish, pause, close
 - Required and preferred skills
 - Deadline handling and auto-close
@@ -30,13 +30,13 @@
 - Block publishing for unverified or suspended organisations
 - Screening on/off and criteria per job
 
-### 4. Applicant profiles and CVs (P0)
+### 4. Applicant profiles and CVs (P0) ✅ 
 - Profile, education, work experience, certifications, skills
 - Multiple CV uploads with type and size validation
 - Secure file storage and access control
 - CV versions kept immutable
 
-### 5. Applications (P0)
+### 5. Applications (P0) ✅ 
 - Apply with a chosen CV and AI consent, block duplicates
 - Withdraw until a final decision
 - Stage and status changes with history records

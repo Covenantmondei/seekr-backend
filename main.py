@@ -1,21 +1,31 @@
+import sys
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
-from core.config import get_settings
-from core.exceptions import register_exception_handlers, request_id_ctx
-from core.models import load_all_models
-from routers.accounts import auth, users
-from routers.health import router as health_router
-from routers.jobs import manage as jobs_manage
-from routers.jobs import public as jobs_public
-from routers.organisations import invitations as org_invitations
-from routers.organisations import members as org_members
-from routers.organisations import organisations as org_routes
+_SRC_DIR = str(Path(__file__).resolve().parent / "src")
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from core.config import get_settings  # noqa: E402
+from core.exceptions import register_exception_handlers, request_id_ctx  # noqa: E402
+from core.models import load_all_models  # noqa: E402
+from routers.accounts import auth, users  # noqa: E402
+from routers.applicants import profile as applicant_profile  # noqa: E402
+from routers.applicants import resumes as applicant_resumes  # noqa: E402
+from routers.applications import applicant as applications_applicant  # noqa: E402
+from routers.applications import recruiter as applications_recruiter  # noqa: E402
+from routers.health import router as health_router  # noqa: E402
+from routers.jobs import manage as jobs_manage  # noqa: E402
+from routers.jobs import public as jobs_public  # noqa: E402
+from routers.organisations import invitations as org_invitations  # noqa: E402
+from routers.organisations import members as org_members  # noqa: E402
+from routers.organisations import organisations as org_routes  # noqa: E402
 
 load_all_models()
 
@@ -31,6 +41,14 @@ OPENAPI_TAGS = [
     {"name": "Invitations", "description": "Invite team members and accept invitations."},
     {"name": "Jobs", "description": "Organisation-scoped job management and AI screening config."},
     {"name": "Public Jobs", "description": "Public job board search, details, and skills."},
+    {
+        "name": "Applicants",
+        "description": (
+            "Applicant profiles, education, work experience, certifications, and skills."
+        ),
+    },
+    {"name": "Resumes", "description": "Immutable CV uploads, versioning, and soft delete."},
+    {"name": "Applications", "description": "Job applications, ATS statuses, and review history."},
 ]
 
 
@@ -85,6 +103,11 @@ def create_app() -> FastAPI:
     api_router.include_router(org_invitations.router)
     api_router.include_router(jobs_manage.router)
     api_router.include_router(jobs_public.router)
+    api_router.include_router(applicant_profile.router)
+    api_router.include_router(applicant_resumes.router)
+    api_router.include_router(applications_applicant.apply_router)
+    api_router.include_router(applications_applicant.router)
+    api_router.include_router(applications_recruiter.router)
 
     app.include_router(api_router)
 

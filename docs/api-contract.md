@@ -191,11 +191,11 @@ Locks/revokes the code after 5 invalid attempts (`OTP_MAX_ATTEMPTS_EXCEEDED`). R
 }
 ```
 
-### `PATCH /api/users/me` *(Bearer auth required)*
+### `PATCH /api/users/update` *(Bearer auth required)*
 **Request:** `{ "full_name": "Ada Byron", "phone": "+447700900999" }`  
 **Response `200`:** `UserResponse`
 
-### `POST /api/users/me/change-password` *(Bearer auth required)*
+### `POST /api/users/change-password` *(Bearer auth required)*
 Verifies current password, revokes all active refresh tokens, and returns a new token pair.
 
 **Request:** `{ "current_password": "Password123!", "new_password": "NewPassword456!" }`  
@@ -211,11 +211,17 @@ Creates a new organisation (`status: "pending"`, `is_personal: false`) with the 
 ### `GET /api/organisations` *(HttpJwtAuth)*
 Lists organisations where the caller has an active membership.
 
-### `GET /api/organisations/{org_id}` *(PermissionAuth — any active member)*
+### `GET /api/organisations/{org_id}/details` *(PermissionAuth — any active member)*
 Returns organisation details.
 
-### `PATCH /api/organisations/{org_id}` *(PermissionAuth — `owner`, `admin`)*
+### `PATCH /api/organisations/{org_id}/update` *(PermissionAuth — `owner`, `admin`)*
 Updates `name`, `description`, `website`, `industry`, `location`, or `logo_url`.
+
+### `POST /api/organisations/{org_id}/logo` *(PermissionAuth — `owner`, `admin`)*
+Uploads or replaces the organisation logo (PNG, JPEG, or WebP, max 2 MB) on Cloudinary (`resource_type: "image"`, public `upload`) and deletes the previous asset.
+
+### `DELETE /api/organisations/{org_id}/logo` *(PermissionAuth — `owner`, `admin`)*
+Removes the organisation logo from Cloudinary and clears `logo_url`.
 
 ---
 
@@ -273,3 +279,41 @@ Write operations require `owner`, `admin`, or `recruiter` (`PermissionAuth`). Re
 - `GET /api/jobs` — Search & filter published, non-expired jobs from `verified` organisations (`?q=&location=&is_remote=&employment_type=&skill=&organisation_id=&page=&page_size=`). Omits internal fields like `screening_criteria`.
 - `GET /api/jobs/{job_id}` — Public job detail (`404` if draft/paused/closed/deleted/unverified org).
 - `GET /api/skills` — Autocomplete normalized skills (`?q=&limit=`).
+
+---
+
+## Applicants & CVs (`/api/applicants/me`)
+
+- `POST /api/applicants/me` *(HttpJwtAuth)* — Create an applicant profile if the user does not have one (`409` if already exists).
+- `GET /api/applicants/me` *(PermissionAuth — applicant)* — Full profile with education, work experiences, certifications, skills, and active CVs.
+- `PATCH /api/applicants/me` — Update summary fields (`headline`, `summary`, `location`, `linkedin_url`, `portfolio_url`, `years_of_experience`).
+- `POST/GET /api/applicants/me/education`, `PATCH/DELETE /api/applicants/me/education/{item_id}`
+- `POST/GET /api/applicants/me/work-experiences`, `PATCH/DELETE /api/applicants/me/work-experiences/{item_id}`
+- `POST/GET /api/applicants/me/certifications`, `PATCH/DELETE /api/applicants/me/certifications/{item_id}`
+- `GET/PUT /api/applicants/me/skills`, `DELETE /api/applicants/me/skills/{skill_id}`
+- `POST /api/applicants/me/resumes` — Multipart upload (`file`, optional `title`). PDF or DOCX only, magic-byte verified, max 5 MB. Stored on Cloudinary as an authenticated `raw` asset (`version` auto-increments, immutable).
+- `GET /api/applicants/me/resumes` — List active (non-deleted) CVs.
+- `GET /api/applicants/me/resumes/{resume_id}` — CV metadata.
+- `GET /api/applicants/me/resumes/{resume_id}/download` — Download CV (`X-Content-Type-Options: nosniff`).
+- `DELETE /api/applicants/me/resumes/{resume_id}` — Soft-delete CV (underlying file retained for submitted applications).
+
+---
+
+## Applications
+
+### Applicant endpoints *(PermissionAuth — applicant)*
+- `POST /api/jobs/{job_id}/applications` — Body: `{ "resume_id", "cover_letter?", "ai_consent": false }`.
+  - Sets `screening_pending` when job has AI screening enabled **and** `ai_consent` is `true`; otherwise `awaiting_recruiter_review`.
+  - Blocks duplicates (`409 ALREADY_APPLIED`), soft-deleted or foreign CVs (`404 RESUME_NOT_FOUND`), and closed/expired jobs (`400 JOB_NOT_OPEN`).
+- `GET /api/applicants/me/applications` — Paginated list (`?status=&page=&page_size=`).
+- `GET /api/applicants/me/applications/{application_id}` — Detail with resume metadata and stage history.
+- `POST /api/applicants/me/applications/{application_id}/withdraw` — Withdraw before final decision (`hired`, `rejected`, `withdrawn`).
+
+### Organisation endpoints *(PermissionAuth)*
+- `GET /api/organisations/{org_id}/applications` — Any active member. Filters: `?job_id=&status=&q=&ai_consent=&submitted_from=&submitted_to=&page=&page_size=`.
+- `GET /api/organisations/{org_id}/jobs/{job_id}/applications` — Any active member. Applications for one job.
+- `GET /api/organisations/{org_id}/applications/{application_id}` — Any active member. Full detail (applicant profile, career history, skills, CV metadata, stage history).
+- `GET /api/organisations/{org_id}/applications/{application_id}/resume` — Any active member. Downloads exact submitted CV (even if applicant soft-deleted it later).
+- `POST /api/organisations/{org_id}/applications/{application_id}/shortlist` — `owner`, `admin`, `recruiter`.
+- `POST /api/organisations/{org_id}/applications/{application_id}/reject` — `owner`, `admin`, `recruiter`.
+- `PATCH /api/organisations/{org_id}/applications/{application_id}/status` — `owner`, `admin`, `recruiter`. Body: `{ "status", "reason?" }`. Enforces valid transitions and writes `application_stage_history`.
