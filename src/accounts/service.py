@@ -1,5 +1,3 @@
-import re
-import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -42,6 +40,7 @@ from organisations.models import (
     OrganisationRole,
     OrganisationStatus,
 )
+from organisations.utils import generate_unique_org_slug
 
 
 def _normalize_email(email: str) -> str:
@@ -51,19 +50,6 @@ def _normalize_email(email: str) -> str:
 def _ensure_utc(dt: datetime) -> datetime:
     """SQLite may return naive datetimes even for timezone=True columns."""
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-
-
-def _slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or "organisation"
-
-
-def _generate_unique_org_slug(db: Session, name: str) -> str:
-    base = _slugify(name)[:200]
-    candidate = base
-    while db.scalar(select(Organisation.id).where(Organisation.slug == candidate)) is not None:
-        candidate = f"{base}-{secrets.token_hex(3)}"
-    return candidate
 
 
 def _ensure_email_available(db: Session, email: str) -> None:
@@ -179,7 +165,7 @@ def register_organisation_owner(
 
     organisation = Organisation(
         name=payload.organisation_name,
-        slug=_generate_unique_org_slug(db, payload.organisation_name),
+        slug=generate_unique_org_slug(db, payload.organisation_name),
         website=payload.organisation_website,
         industry=payload.organisation_industry,
         location=payload.organisation_location,
@@ -230,7 +216,7 @@ def register_independent_recruiter(
     workspace_name = payload.workspace_name.strip() if payload.workspace_name else payload.full_name
     organisation = Organisation(
         name=workspace_name,
-        slug=_generate_unique_org_slug(db, workspace_name),
+        slug=generate_unique_org_slug(db, workspace_name),
         status=OrganisationStatus.PENDING,
         is_personal=True,
     )

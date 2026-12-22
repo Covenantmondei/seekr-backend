@@ -47,3 +47,29 @@ def build_password_reset_email(
         "If you did not request a password reset, you can safely ignore this email.\n"
     )
     return EmailMessage(to=to, subject="Your Seekr password reset code", body=body)
+
+
+def build_organisation_invitation_email(
+    *,
+    to: str,
+    organisation_name: str,
+    role: str,
+    token: str,
+    expires_days: int,
+    frontend_url: str,
+) -> EmailMessage:
+    link = f"{frontend_url.rstrip('/')}/invitations/accept?token={token}"
+    body = (
+        "Hello,\n\n"
+        f"You have been invited to join {organisation_name} on Seekr as a {role}.\n\n"
+        "Accept your invitation using the link below:\n"
+        f"{link}\n\n"
+        f"Invitation token: {token}\n\n"
+        f"This invitation expires in {expires_days} days.\n"
+        "If you were not expecting this invitation, you can safely ignore this email.\n"
+    )
+    return EmailMessage(
+        to=to,
+        subject=f"Invitation to join {organisation_name} on Seekr",
+        body=body,
+    )
