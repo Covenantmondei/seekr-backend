@@ -200,3 +200,76 @@ Verifies current password, revokes all active refresh tokens, and returns a new 
 
 **Request:** `{ "current_password": "Password123!", "new_password": "NewPassword456!" }`  
 **Response `200`:** `TokenPairResponse`
+
+---
+
+## Organisations (`/api/organisations`)
+
+### `POST /api/organisations` *(HttpJwtAuth)*
+Creates a new organisation (`status: "pending"`, `is_personal: false`) with the caller as `owner`.
+
+### `GET /api/organisations` *(HttpJwtAuth)*
+Lists organisations where the caller has an active membership.
+
+### `GET /api/organisations/{org_id}` *(PermissionAuth — any active member)*
+Returns organisation details.
+
+### `PATCH /api/organisations/{org_id}` *(PermissionAuth — `owner`, `admin`)*
+Updates `name`, `description`, `website`, `industry`, `location`, or `logo_url`.
+
+---
+
+## Members (`/api/organisations/{org_id}/members`)
+
+### `GET /api/organisations/{org_id}/members` *(PermissionAuth — any active member)*
+Lists active members with user info and role.
+
+### `PATCH /api/organisations/{org_id}/members/{member_id}` *(PermissionAuth — `owner`, `admin`)*
+Changes a member's role. Only `owner` may assign/modify `owner`. The last active `owner` cannot be demoted.
+
+### `DELETE /api/organisations/{org_id}/members/{member_id}` *(PermissionAuth — `owner`, `admin`, or self)*
+Deactivates membership (`is_active: false`) to preserve interview history. The last active `owner` cannot be removed.
+
+---
+
+## Invitations
+
+### `POST /api/organisations/{org_id}/invitations` *(PermissionAuth — `owner`, `admin`)*
+Creates and emails an expiring invitation token (`status: "pending"`). Blocked on personal workspaces (`PERSONAL_ORG_NO_INVITES`).
+
+**Request:** `{ "email": "recruiter@acme.example.com", "role": "recruiter" }`
+
+### `GET /api/organisations/{org_id}/invitations` *(PermissionAuth — `owner`, `admin`)*
+Lists invitations (optional `?status=pending|accepted|revoked|expired`). Lazily expires overdue pending invites.
+
+### `DELETE /api/organisations/{org_id}/invitations/{invitation_id}` *(PermissionAuth — `owner`, `admin`)*
+Revokes a pending invitation.
+
+### `POST /api/organisations/invitations/accept` *(HttpJwtAuth)*
+Accepts an invitation token. Caller's email must match `invitation.email`.
+
+**Request:** `{ "token": "<opaque-token>" }`
+
+---
+
+## Jobs — Management (`/api/organisations/{org_id}/jobs`)
+
+Write operations require `owner`, `admin`, or `recruiter` (`PermissionAuth`). Read operations allow any active member (including `interviewer`).
+
+- `POST /api/organisations/{org_id}/jobs` — Create draft job (`required_skills`, `preferred_skills`, optional `screening_criteria`)
+- `GET /api/organisations/{org_id}/jobs` — Paginated list (`?status=&employment_type=&q=&page=&page_size=`)
+- `GET /api/organisations/{org_id}/jobs/{job_id}` — Job detail
+- `PATCH /api/organisations/{org_id}/jobs/{job_id}` — Edit fields, skills, or screening config
+- `DELETE /api/organisations/{org_id}/jobs/{job_id}` — Soft-delete job
+- `POST /api/organisations/{org_id}/jobs/{job_id}/publish` — Publish (`403 ORG_NOT_VERIFIED` or `ORG_SUSPENDED` unless org is `verified`)
+- `POST /api/organisations/{org_id}/jobs/{job_id}/pause` — Pause published job
+- `POST /api/organisations/{org_id}/jobs/{job_id}/close` — Close job (terminal)
+- `PUT /api/organisations/{org_id}/jobs/{job_id}/screening` — Set `ai_screening_enabled` and `screening_criteria`
+
+---
+
+## Jobs — Public (`/api/jobs` & `/api/skills`)
+
+- `GET /api/jobs` — Search & filter published, non-expired jobs from `verified` organisations (`?q=&location=&is_remote=&employment_type=&skill=&organisation_id=&page=&page_size=`). Omits internal fields like `screening_criteria`.
+- `GET /api/jobs/{job_id}` — Public job detail (`404` if draft/paused/closed/deleted/unverified org).
+- `GET /api/skills` — Autocomplete normalized skills (`?q=&limit=`).

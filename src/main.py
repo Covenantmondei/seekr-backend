@@ -11,6 +11,11 @@ from core.exceptions import register_exception_handlers, request_id_ctx
 from core.models import load_all_models
 from routers.accounts import auth, users
 from routers.health import router as health_router
+from routers.jobs import manage as jobs_manage
+from routers.jobs import public as jobs_public
+from routers.organisations import invitations as org_invitations
+from routers.organisations import members as org_members
+from routers.organisations import organisations as org_routes
 
 load_all_models()
 
@@ -21,6 +26,11 @@ OPENAPI_TAGS = [
         "description": "Registration, JWT login/refresh, logout, and OTP-based password reset.",
     },
     {"name": "Users", "description": "Authenticated user profile management."},
+    {"name": "Organisations", "description": "Create and manage organisation workspaces."},
+    {"name": "Members", "description": "Organisation membership, roles, and removal."},
+    {"name": "Invitations", "description": "Invite team members and accept invitations."},
+    {"name": "Jobs", "description": "Organisation-scoped job management and AI screening config."},
+    {"name": "Public Jobs", "description": "Public job board search, details, and skills."},
 ]
 
 
@@ -68,6 +78,13 @@ def create_app() -> FastAPI:
     api_router.include_router(health_router)
     api_router.include_router(auth.router)
     api_router.include_router(users.router)
+    # Register static invitation accept route before /organisations/{org_id}.
+    api_router.include_router(org_invitations.accept_router)
+    api_router.include_router(org_routes.router)
+    api_router.include_router(org_members.router)
+    api_router.include_router(org_invitations.router)
+    api_router.include_router(jobs_manage.router)
+    api_router.include_router(jobs_public.router)
 
     app.include_router(api_router)
 

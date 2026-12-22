@@ -1,13 +1,13 @@
 ## Backend tasks
 
-### Setup (P0)
+### Setup (P0) ✅ 
 - Repo structure, Docker Compose (API, Postgres, Redis, worker), environment config
 - CI for lint and tests
 - Alembic migrations and the first schema from the ER diagram
 - Consistent error format, API versioning, Swagger docs
 - Publish the API contract with example responses so frontend can start
 
-### 1. Auth and users (P0)
+### 1. Auth and users (P0). ✅ 
 - Register for applicant, organisation owner and independent recruiter
 - Login, logout, JWT access and refresh tokens
 - Argon2 password hashing
@@ -54,12 +54,15 @@
 - Notify the recruiter when done
 - Recruiter override recorded
 
-### 7. Human interviews (P1)
-- Schedule, reschedule, cancel
-- Assign interviewers from organisation members
-- Type, time, location or link, instructions
-- Feedback and recommendation per interviewer
-- Interview status tracking
+7. Human interviews (P1)
+Schedule, reschedule, cancel
+Assign interviewers from organisation members
+Type, time, location or link, instructions
+Google connection: OAuth flow for recruiters to connect their Google account, with encrypted token storage and refresh handling
+Auto Meet link: creating a video interview creates a Google Calendar event with a Meet link and invites the applicant and interviewers. Rescheduling updates the event, and cancelling deletes it.
+Fallback: if Google isn't connected or the API fails, the recruiter can paste a link manually. Scheduling never blocks on Google.
+Feedback and recommendation per interviewer
+Interview status tracking
 
 ### 8. Notifications (P1)
 - In-app notification records, list, mark as read

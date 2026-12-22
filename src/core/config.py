@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     password_reset_otp_expire_minutes: int = Field(default=10, ge=1)
     password_reset_otp_length: int = Field(default=6, ge=4, le=10)
     password_reset_otp_max_attempts: int = Field(default=5, ge=1)
+    invitation_expire_days: int = Field(default=7, ge=1)
 
     frontend_url: str = "http://localhost:3000"
     email_backend: Literal["console"] = "console"
