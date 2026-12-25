@@ -10,11 +10,12 @@ from applicants.service import read_resume_bytes
 from applications.models import Application, ApplicationStageHistory, ApplicationStatus
 from core.config import get_settings
 from core.database import utcnow
-from core.email import EmailSender, build_screening_result_email, get_email_sender
+from core.email import EmailSender, build_screening_result_email
 from core.exceptions import BadRequestError, NotFoundError
 from core.storage import FileStorage, get_file_storage
 from jobs.models import Job, JobSkill
 from notifications.models import Notification
+from notifications.service import dispatch_email
 from organisations.models import OrganisationMember, OrganisationRole
 from screening.ai.base import (
     AIProvider,
@@ -161,29 +162,18 @@ def _notify_recruiters(
             )
         )
 
-    if mailer is None:
-        return
-
     for _user_id, email, full_name in recipients:
-        try:
-            msg = build_screening_result_email(
-                to=email,
-                recipient_name=full_name,
-                job_title=job.title,
-                applicant_name=applicant_name,
-                status=evaluation.status.value,
-                score=evaluation.overall_score,
-                recommendation=evaluation.recommendation,
-                failure_reason=evaluation.failure_reason,
-            )
-            mailer.send(msg)
-        except Exception as exc:
-            # Best-effort email: never fail the screening evaluation if Brevo errors.
-            logger.warning(
-                "Failed sending screening email notification to %s: %s",
-                email,
-                type(exc).__name__,
-            )
+        msg = build_screening_result_email(
+            to=email,
+            recipient_name=full_name,
+            job_title=job.title,
+            applicant_name=applicant_name,
+            status=evaluation.status.value,
+            score=evaluation.overall_score,
+            recommendation=evaluation.recommendation,
+            failure_reason=evaluation.failure_reason,
+        )
+        dispatch_email(msg, mailer=mailer)
 
 
 def create_pending_evaluation(db: Session, application: Application, job: Job) -> CVEvaluation:
@@ -323,13 +313,6 @@ def run_cv_evaluation(
     db.commit()
 
     active_storage = storage or get_file_storage()
-    active_mailer = mailer
-    if (
-        active_mailer is None
-        and settings.brevo_api_key.strip()
-        and settings.brevo_sender_email.strip()
-    ):
-        active_mailer = get_email_sender()
 
     try:
         cv_text = _get_or_extract_cv_text(
@@ -356,11 +339,11 @@ def run_cv_evaluation(
             evaluation.status = EvaluationStatus.PENDING
             db.commit()
             raise
-        _finalize_failed_evaluation(db, evaluation, application, active_mailer)
+        _finalize_failed_evaluation(db, evaluation, application, mailer)
         return evaluation
     except (CVExtractionError, PermanentAIError, NotFoundError) as exc:
         evaluation.failure_reason = str(exc)
-        _finalize_failed_evaluation(db, evaluation, application, active_mailer)
+        _finalize_failed_evaluation(db, evaluation, application, mailer)
         return evaluation
     except Exception as exc:
         evaluation.failure_reason = f"Unexpected screening error: {type(exc).__name__}"
@@ -368,7 +351,7 @@ def run_cv_evaluation(
             evaluation.status = EvaluationStatus.PENDING
             db.commit()
             raise RetryableAIError(evaluation.failure_reason) from exc
-        _finalize_failed_evaluation(db, evaluation, application, active_mailer)
+        _finalize_failed_evaluation(db, evaluation, application, mailer)
         return evaluation
 
     evaluation.status = EvaluationStatus.COMPLETED
@@ -394,7 +377,7 @@ def run_cv_evaluation(
         to_status=ApplicationStatus.AWAITING_RECRUITER_REVIEW,
         reason="AI CV screening completed; awaiting recruiter review",
     )
-    _notify_recruiters(db, evaluation, application, mailer=active_mailer)
+    _notify_recruiters(db, evaluation, application, mailer=mailer)
     db.commit()
     db.refresh(evaluation)
     return evaluation
