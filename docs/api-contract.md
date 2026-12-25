@@ -360,3 +360,35 @@ uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gos
 ### Applicant endpoints *(PermissionAuth — applicant)*
 - `GET /api/applicants/me/interviews/all` — Own interviews (no internal feedback/ratings/sync errors).
 - `GET /api/applicants/me/interviews/{interview_id}/detail` — Applicant-safe interview detail.
+
+---
+
+## Notifications (`/api/notifications`, `HttpJwtAuth`)
+
+- `GET /api/notifications/all` — Paginated list (`?unread_only=true&page=&page_size=`) including `unread_count`.
+- `GET /api/notifications/unread-count` — `{ "unread_count": N }`.
+- `PATCH /api/notifications/{notification_id}/read` — Mark one notification as read (`404` across users).
+- `POST /api/notifications/read-all` — Mark all unread notifications read.
+
+All notification emails (submitted, shortlisted, rejected, status change, screening completed/failed, interview scheduled/rescheduled/cancelled, org verified/suspended) are dispatched asynchronously via the Celery task `notifications.send_email`. Password reset OTP and organisation invitations remain synchronous.
+
+---
+
+## Platform Admin (`/api/admin/organisations`, `PermissionAuth` — `is_platform_admin`)
+
+- `GET /api/admin/organisations/all` — Paginated list (`?status=&is_personal=&q=&page=&page_size=`) with member/job/active-job counts and owner emails.
+- `GET /api/admin/organisations/{org_id}/detail` — Organisation detail and counts.
+- `POST /api/admin/organisations/{org_id}/verify` — Verifies organisation, clears suspension fields, notifies owner(s).
+- `POST /api/admin/organisations/{org_id}/suspend` — Body: `{ "reason": "..." }`. Suspends organisation, pauses all currently `published` jobs (returning `paused_jobs_count`), and notifies owner(s).
+
+**Bootstrap first platform admin (local SQLite):**
+```bash
+uv run python -c "import sqlite3; c=sqlite3.connect('seekr.db'); c.execute(\"UPDATE users SET is_platform_admin=1 WHERE email='admin@example.com'\"); c.commit()"
+```
+
+---
+
+## Reporting (`/api/organisations/{org_id}/reports`, `PermissionAuth` — `owner`, `admin`, `recruiter`)
+
+- `GET /api/organisations/{org_id}/reports/overview` — `total_vacancies`, `active_vacancies`, `vacancies_by_status`, `total_applications`, `applications_per_job`, `applicants_per_stage` (all 11 statuses zero-filled).
+- `GET /api/organisations/{org_id}/reports/jobs/{job_id}` — Single-job application count and stage breakdown.

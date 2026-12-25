@@ -64,17 +64,17 @@ Fallback: if Google isn't connected or the API fails, the recruiter can paste a 
 Feedback and recommendation per interviewer
 Interview status tracking
 
-### 8. Notifications (P1)
+### 8. Notifications (P1) ✅ 
 - In-app notification records, list, mark as read
 - Email sending through a background task
 - Triggers: submitted, shortlisted, rejected, interview scheduled or rescheduled, status change
 
-### 9. Platform admin (P1)
+### 9. Platform admin (P1) done ✅ 
 - List organisations
 - Verify and suspend
 - Admin-only access
 
-### 10. Reporting (P2)
+### 10. Reporting (P2) ✅ 
 - Vacancies and active vacancies per organisation
 - Applications per job
 - Applicants per stage

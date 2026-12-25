@@ -16,6 +16,7 @@ from core.config import get_settings  # noqa: E402
 from core.exceptions import register_exception_handlers, request_id_ctx  # noqa: E402
 from core.models import load_all_models  # noqa: E402
 from routers.accounts import auth, users  # noqa: E402
+from routers.admin import organisations as admin_orgs  # noqa: E402
 from routers.applicants import profile as applicant_profile  # noqa: E402
 from routers.applicants import resumes as applicant_resumes  # noqa: E402
 from routers.applications import applicant as applications_applicant  # noqa: E402
@@ -27,9 +28,11 @@ from routers.interviews import feedback as interviews_feedback  # noqa: E402
 from routers.interviews import manage as interviews_manage  # noqa: E402
 from routers.jobs import manage as jobs_manage  # noqa: E402
 from routers.jobs import public as jobs_public  # noqa: E402
+from routers.notifications import notifications as notifications_routes  # noqa: E402
 from routers.organisations import invitations as org_invitations  # noqa: E402
 from routers.organisations import members as org_members  # noqa: E402
 from routers.organisations import organisations as org_routes  # noqa: E402
+from routers.reporting import reports as reporting_routes  # noqa: E402
 from routers.screening import evaluations as screening_evaluations  # noqa: E402
 
 load_all_models()
@@ -66,6 +69,9 @@ OPENAPI_TAGS = [
         "name": "Interviews",
         "description": "Human interview scheduling, interviewer assignments, and feedback.",
     },
+    {"name": "Notifications", "description": "In-app notifications and unread tracking."},
+    {"name": "Platform Admin", "description": "Verify and suspend organisations (admin only)."},
+    {"name": "Reporting", "description": "Organisation vacancy and application pipeline metrics."},
 ]
 
 
@@ -130,6 +136,9 @@ def create_app() -> FastAPI:
     api_router.include_router(interviews_manage.router)
     api_router.include_router(interviews_feedback.router)
     api_router.include_router(interviews_applicant.router)
+    api_router.include_router(notifications_routes.router)
+    api_router.include_router(admin_orgs.router)
+    api_router.include_router(reporting_routes.router)
 
     app.include_router(api_router)
 
