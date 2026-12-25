@@ -23,7 +23,7 @@ def create_celery_app() -> Celery:
         "seekr",
         broker=broker_url,
         backend=backend_url,
-        include=["screening.tasks"],
+        include=["screening.tasks", "notifications.tasks"],
     )
 
     conf: dict[str, object] = {

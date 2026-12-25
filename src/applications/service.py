@@ -21,11 +21,18 @@ from applications.schemas import (
     StageHistoryResponse,
 )
 from core.database import ensure_utc, utcnow
+from core.email import EmailSender, build_application_status_email
 from core.exceptions import BadRequestError, ConflictError, NotFoundError
 from core.pagination import PaginatedResponse
 from jobs.models import Job, JobSkill, JobStatus
 from jobs.service import close_expired_jobs
-from organisations.models import Organisation, OrganisationStatus
+from notifications.service import create_notification_records, dispatch_email
+from organisations.models import (
+    Organisation,
+    OrganisationMember,
+    OrganisationRole,
+    OrganisationStatus,
+)
 from screening.service import create_pending_evaluation, enqueue_evaluation
 
 FINAL_STATUSES: frozenset[ApplicationStatus] = frozenset(
@@ -218,11 +225,142 @@ def record_stage_transition(
     )
 
 
+def _notify_application_submitted(
+    db: Session,
+    application: Application,
+    profile: ApplicantProfile,
+    job: Job,
+    *,
+    mailer: EmailSender | None = None,
+) -> None:
+    applicant_user = db.get(User, profile.user_id)
+    org_name = job.organisation.name
+    payload = {
+        "application_id": str(application.id),
+        "job_id": str(job.id),
+        "organisation_id": str(job.organisation_id),
+        "status": application.status.value,
+    }
+    if applicant_user is not None:
+        create_notification_records(
+            db,
+            [applicant_user.id],
+            event_type="application_submitted",
+            title=f"Application submitted: {job.title}",
+            body=f"Your application for {job.title} at {org_name} has been received.",
+            payload=payload,
+        )
+        dispatch_email(
+            build_application_status_email(
+                to=applicant_user.email,
+                recipient_name=applicant_user.full_name,
+                job_title=job.title,
+                organisation_name=org_name,
+                event_type="application_submitted",
+            ),
+            mailer=mailer,
+        )
+
+    recruiter_members = db.scalars(
+        select(OrganisationMember)
+        .where(
+            OrganisationMember.organisation_id == job.organisation_id,
+            OrganisationMember.is_active.is_(True),
+            OrganisationMember.role.in_(
+                (OrganisationRole.OWNER, OrganisationRole.ADMIN, OrganisationRole.RECRUITER)
+            ),
+        )
+        .options(selectinload(OrganisationMember.user))
+    ).all()
+    recruiter_users = [
+        m.user for m in recruiter_members if m.user.is_active and m.user.deleted_at is None
+    ]
+    if recruiter_users:
+        create_notification_records(
+            db,
+            [u.id for u in recruiter_users],
+            event_type="new_application_received",
+            title=f"New application: {job.title}",
+            body=f"A new candidate applied for {job.title}.",
+            payload=payload,
+        )
+        for user in recruiter_users:
+            dispatch_email(
+                build_application_status_email(
+                    to=user.email,
+                    recipient_name=user.full_name,
+                    job_title=job.title,
+                    organisation_name=org_name,
+                    event_type="new_application_received",
+                ),
+                mailer=mailer,
+            )
+
+
+def _notify_applicant_status_change(
+    db: Session,
+    app: Application,
+    *,
+    to_status: ApplicationStatus,
+    reason: str | None = None,
+    mailer: EmailSender | None = None,
+) -> None:
+    if to_status in (ApplicationStatus.SCREENING_PENDING, ApplicationStatus.SCREENING_IN_PROGRESS):
+        return
+    applicant_user = db.get(User, app.applicant_profile.user_id)
+    if applicant_user is None:
+        return
+
+    job = app.job
+    org_name = job.organisation.name
+    if to_status == ApplicationStatus.SHORTLISTED:
+        event_type = "application_shortlisted"
+        title = f"Application shortlisted: {job.title}"
+        body = f"Your application for {job.title} at {org_name} has been shortlisted."
+    elif to_status == ApplicationStatus.REJECTED:
+        event_type = "application_rejected"
+        title = f"Application update: {job.title}"
+        body = f"Your application for {job.title} at {org_name} was not selected to move forward."
+    else:
+        status_label = to_status.value.replace("_", " ").title()
+        event_type = "application_status_changed"
+        title = f"Application status updated: {job.title}"
+        body = f"Your application status for {job.title} at {org_name} is now {status_label}."
+
+    create_notification_records(
+        db,
+        [applicant_user.id],
+        event_type=event_type,
+        title=title,
+        body=body,
+        payload={
+            "application_id": str(app.id),
+            "job_id": str(job.id),
+            "organisation_id": str(job.organisation_id),
+            "status": to_status.value,
+        },
+    )
+    dispatch_email(
+        build_application_status_email(
+            to=applicant_user.email,
+            recipient_name=applicant_user.full_name,
+            job_title=job.title,
+            organisation_name=org_name,
+            event_type=event_type,
+            new_status=to_status.value,
+            reason=reason,
+        ),
+        mailer=mailer,
+    )
+
+
 def submit_application(
     db: Session,
     profile: ApplicantProfile,
     job_id: uuid.UUID,
     payload: ApplicationCreateRequest,
+    *,
+    mailer: EmailSender | None = None,
 ) -> ApplicationDetailResponse:
     if close_expired_jobs(db) > 0:
         db.commit()
@@ -324,6 +462,7 @@ def submit_application(
         pending_eval = create_pending_evaluation(db, application, job)
         pending_eval_id = pending_eval.id
 
+    _notify_application_submitted(db, application, profile, job, mailer=mailer)
     db.commit()
     if pending_eval_id is not None:
         enqueue_evaluation(db, pending_eval_id)
@@ -585,6 +724,7 @@ def update_org_application_status(
     *,
     to_status: ApplicationStatus,
     reason: str | None = None,
+    mailer: EmailSender | None = None,
 ) -> RecruiterApplicationDetailResponse:
     if to_status == ApplicationStatus.WITHDRAWN:
         raise BadRequestError(
@@ -592,7 +732,7 @@ def update_org_application_status(
             code="INVALID_STATUS_TRANSITION",
         )
 
-    app = _load_org_application_or_404(db, org_id, application_id)
+    app = _load_org_application_or_404(db, org_id, application_id, with_full_profile=True)
     record_stage_transition(
         db,
         app,
@@ -600,5 +740,6 @@ def update_org_application_status(
         changed_by_user_id=actor_user_id,
         reason=reason,
     )
+    _notify_applicant_status_change(db, app, to_status=to_status, reason=reason, mailer=mailer)
     db.commit()
     return get_org_application(db, org_id, application_id)
