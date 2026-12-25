@@ -43,7 +43,7 @@
 - Recruiter search, filter, shortlist, reject
 - Application detail with CV, profile and history
 
-### 6. AI screening (P1)
+### 6. AI screening (P1) ✅ 
 - Celery and Redis workers with retries and task status
 - CV text extraction (PDF and DOCX)
 - AI service layer wrapping Gemini, so the provider can change

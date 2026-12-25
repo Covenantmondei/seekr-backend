@@ -26,6 +26,7 @@ from routers.jobs import public as jobs_public  # noqa: E402
 from routers.organisations import invitations as org_invitations  # noqa: E402
 from routers.organisations import members as org_members  # noqa: E402
 from routers.organisations import organisations as org_routes  # noqa: E402
+from routers.screening import evaluations as screening_evaluations  # noqa: E402
 
 load_all_models()
 
@@ -49,6 +50,10 @@ OPENAPI_TAGS = [
     },
     {"name": "Resumes", "description": "Immutable CV uploads, versioning, and soft delete."},
     {"name": "Applications", "description": "Job applications, ATS statuses, and review history."},
+    {
+        "name": "AI Screening",
+        "description": "AI-assisted CV screening reports, retries, and recruiter overrides.",
+    },
 ]
 
 
@@ -108,6 +113,7 @@ def create_app() -> FastAPI:
     api_router.include_router(applications_applicant.apply_router)
     api_router.include_router(applications_applicant.router)
     api_router.include_router(applications_recruiter.router)
+    api_router.include_router(screening_evaluations.router)
 
     app.include_router(api_router)
 

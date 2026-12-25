@@ -317,3 +317,19 @@ Write operations require `owner`, `admin`, or `recruiter` (`PermissionAuth`). Re
 - `POST /api/organisations/{org_id}/applications/{application_id}/shortlist` — `owner`, `admin`, `recruiter`.
 - `POST /api/organisations/{org_id}/applications/{application_id}/reject` — `owner`, `admin`, `recruiter`.
 - `PATCH /api/organisations/{org_id}/applications/{application_id}/status` — `owner`, `admin`, `recruiter`. Body: `{ "status", "reason?" }`. Enforces valid transitions and writes `application_stage_history`.
+
+---
+
+## AI Screening (`/api/organisations/{org_id}/applications/{application_id}/evaluations`)
+
+Requires `PermissionAuth`.
+
+- `GET .../evaluations/all` — Any active member. Lists all AI evaluation attempts (newest first).
+- `GET .../evaluations/{evaluation_id}/detail` — Any active member. Full evaluation report, criteria snapshot, model, prompt version, task status, failure reason, and override info.
+- `POST .../evaluations/retry` — `owner`, `admin`, `recruiter`. Creates a new `CVEvaluation` row (preserving history) and re-queues Celery screening.
+- `PATCH .../evaluations/{evaluation_id}/override` — `owner`, `admin`, `recruiter`. Records recruiter override recommendation and reason without modifying the AI's original evaluation.
+
+**Run the Celery worker locally (Upstash-friendly flags):**
+```bash
+uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gossip --without-mingle --without-heartbeat
+```
