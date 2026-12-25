@@ -19,6 +19,7 @@ from accounts.schemas import (
     UserResponse,
 )
 from applicants.models import ApplicantProfile
+from audit.service import record_audit_log
 from core.config import get_settings
 from core.database import utcnow
 from core.email import EmailSender, build_password_reset_email
@@ -138,6 +139,15 @@ def register_applicant(
 
     db.add(ApplicantProfile(user_id=user.id))
     tokens = _issue_token_pair(db, user, ip_address=ip_address, user_agent=user_agent)
+    record_audit_log(
+        db,
+        action="auth.register",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        details={"account_type": "applicant", "email": email},
+        ip_address=ip_address,
+    )
 
     db.commit()
     db.refresh(user)
@@ -183,6 +193,21 @@ def register_organisation_owner(
     db.add(membership)
 
     tokens = _issue_token_pair(db, user, ip_address=ip_address, user_agent=user_agent)
+    record_audit_log(
+        db,
+        action="auth.register",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        organisation_id=organisation.id,
+        details={
+            "account_type": (
+                "independent_recruiter" if organisation.is_personal else "organisation_owner"
+            ),
+            "email": email,
+        },
+        ip_address=ip_address,
+    )
 
     db.commit()
     db.refresh(user)
@@ -231,6 +256,21 @@ def register_independent_recruiter(
     db.add(membership)
 
     tokens = _issue_token_pair(db, user, ip_address=ip_address, user_agent=user_agent)
+    record_audit_log(
+        db,
+        action="auth.register",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        organisation_id=organisation.id,
+        details={
+            "account_type": (
+                "independent_recruiter" if organisation.is_personal else "organisation_owner"
+            ),
+            "email": email,
+        },
+        ip_address=ip_address,
+    )
 
     db.commit()
     db.refresh(user)
@@ -265,6 +305,15 @@ def login_user(
         )
 
     tokens = _issue_token_pair(db, user, ip_address=ip_address, user_agent=user_agent)
+    record_audit_log(
+        db,
+        action="auth.login",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        details={"email": email},
+        ip_address=ip_address,
+    )
     db.commit()
     return AuthResponse(user=UserResponse.model_validate(user), tokens=tokens)
 
@@ -317,7 +366,12 @@ def refresh_tokens(
     return new_tokens
 
 
-def logout_user(db: Session, raw_refresh_token: str) -> None:
+def logout_user(
+    db: Session,
+    raw_refresh_token: str,
+    *,
+    ip_address: str | None = None,
+) -> None:
     token_hash_value = hash_token(raw_refresh_token)
     stored_token = db.scalar(
         select(AuthToken).where(
@@ -327,16 +381,44 @@ def logout_user(db: Session, raw_refresh_token: str) -> None:
     )
     if stored_token is not None and stored_token.revoked_at is None:
         stored_token.revoked_at = utcnow()
+        record_audit_log(
+            db,
+            action="auth.logout",
+            resource_type="user",
+            resource_id=stored_token.user_id,
+            user_id=stored_token.user_id,
+            ip_address=ip_address,
+        )
         db.commit()
 
 
-def logout_all_sessions(db: Session, user_id: uuid.UUID) -> int:
+def logout_all_sessions(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    ip_address: str | None = None,
+) -> int:
     revoked_count = _revoke_all_refresh_tokens(db, user_id)
+    record_audit_log(
+        db,
+        action="auth.logout_all",
+        resource_type="user",
+        resource_id=user_id,
+        user_id=user_id,
+        details={"revoked_sessions": revoked_count},
+        ip_address=ip_address,
+    )
     db.commit()
     return revoked_count
 
 
-def request_password_reset(db: Session, email: str, mailer: EmailSender) -> None:
+def request_password_reset(
+    db: Session,
+    email: str,
+    mailer: EmailSender,
+    *,
+    ip_address: str | None = None,
+) -> None:
     normalized = _normalize_email(email)
     user = db.scalar(
         select(User).where(
@@ -379,10 +461,26 @@ def request_password_reset(db: Session, email: str, mailer: EmailSender) -> None
         expires_minutes=settings.password_reset_otp_expire_minutes,
     )
     mailer.send(email_msg)
+    record_audit_log(
+        db,
+        action="auth.password_reset_requested",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        details={"email": user.email},
+        ip_address=ip_address,
+    )
     db.commit()
 
 
-def confirm_password_reset(db: Session, email: str, otp: str, new_password: str) -> None:
+def confirm_password_reset(
+    db: Session,
+    email: str,
+    otp: str,
+    new_password: str,
+    *,
+    ip_address: str | None = None,
+) -> None:
     settings = get_settings()
     normalized = _normalize_email(email)
     user = db.scalar(
@@ -438,6 +536,15 @@ def confirm_password_reset(db: Session, email: str, otp: str, new_password: str)
     token_record.used_at = now
     user.password_hash = hash_password(new_password)
     _revoke_all_refresh_tokens(db, user.id)
+    record_audit_log(
+        db,
+        action="auth.password_reset_confirmed",
+        resource_type="user",
+        resource_id=user.id,
+        user_id=user.id,
+        details={"email": user.email},
+        ip_address=ip_address,
+    )
     db.commit()
 
 

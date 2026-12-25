@@ -20,6 +20,7 @@ from applications.schemas import (
     RecruiterApplicationListItem,
     StageHistoryResponse,
 )
+from audit.service import record_audit_log
 from core.database import ensure_utc, utcnow
 from core.email import EmailSender, build_application_status_email
 from core.exceptions import BadRequestError, ConflictError, NotFoundError
@@ -571,6 +572,14 @@ def withdraw_application(
             reason=reason or "Withdrawn by applicant",
         )
     )
+    record_audit_log(
+        db,
+        action="application.withdrawn",
+        resource_type="application",
+        resource_id=app.id,
+        user_id=profile.user_id,
+        details={"from_status": from_status.value, "reason": reason},
+    )
     db.commit()
     return get_applicant_application(db, profile.id, app.id)
 
@@ -733,6 +742,7 @@ def update_org_application_status(
         )
 
     app = _load_org_application_or_404(db, org_id, application_id, with_full_profile=True)
+    from_status = app.status
     record_stage_transition(
         db,
         app,
@@ -741,5 +751,24 @@ def update_org_application_status(
         reason=reason,
     )
     _notify_applicant_status_change(db, app, to_status=to_status, reason=reason, mailer=mailer)
+    if to_status == ApplicationStatus.SHORTLISTED:
+        audit_action = "application.shortlisted"
+    elif to_status == ApplicationStatus.REJECTED:
+        audit_action = "application.rejected"
+    else:
+        audit_action = "application.status_changed"
+    record_audit_log(
+        db,
+        action=audit_action,
+        resource_type="application",
+        resource_id=app.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={
+            "from_status": from_status.value,
+            "to_status": to_status.value,
+            "reason": reason,
+        },
+    )
     db.commit()
     return get_org_application(db, org_id, application_id)

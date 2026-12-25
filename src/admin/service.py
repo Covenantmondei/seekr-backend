@@ -4,6 +4,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from admin.schemas import AdminOrganisationActionResponse, AdminOrganisationResponse
+from audit.service import record_audit_log
 from core.database import utcnow
 from core.email import EmailSender, build_organisation_status_email
 from core.exceptions import NotFoundError
@@ -241,6 +242,7 @@ def verify_organisation(
     db: Session,
     org_id: uuid.UUID,
     *,
+    actor_user_id: uuid.UUID | None = None,
     mailer: EmailSender | None = None,
 ) -> AdminOrganisationActionResponse:
     org = _get_org_or_404(db, org_id)
@@ -252,6 +254,15 @@ def verify_organisation(
 
     if not was_already_verified:
         _notify_org_owners(db, org, status="verified", mailer=mailer)
+    record_audit_log(
+        db,
+        action="admin.organisation_verified",
+        resource_type="organisation",
+        resource_id=org.id,
+        user_id=actor_user_id,
+        organisation_id=org.id,
+        details={"was_already_verified": was_already_verified},
+    )
     db.commit()
     db.refresh(org)
 
@@ -264,6 +275,7 @@ def suspend_organisation(
     org_id: uuid.UUID,
     reason: str,
     *,
+    actor_user_id: uuid.UUID | None = None,
     mailer: EmailSender | None = None,
 ) -> AdminOrganisationActionResponse:
     org = _get_org_or_404(db, org_id)
@@ -289,6 +301,15 @@ def suspend_organisation(
         reason=reason,
         paused_jobs_count=paused_jobs_count,
         mailer=mailer,
+    )
+    record_audit_log(
+        db,
+        action="admin.organisation_suspended",
+        resource_type="organisation",
+        resource_id=org.id,
+        user_id=actor_user_id,
+        organisation_id=org.id,
+        details={"reason": reason, "paused_jobs_count": paused_jobs_count},
     )
     db.commit()
     db.refresh(org)

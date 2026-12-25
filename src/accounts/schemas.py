@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -207,8 +206,8 @@ class UpdateMeRequest(BaseModel):
 class TokenPairResponse(BaseModel):
     access_token: str
     refresh_token: str
-    
-    
+
+
 class OrganisationMembershipSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
