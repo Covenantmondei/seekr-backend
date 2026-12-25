@@ -6,9 +6,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from applicants.models import ApplicantProfile
 from applications.models import Application, ApplicationStageHistory, ApplicationStatus
-from core.config import get_settings
 from core.database import ensure_utc, utcnow
-from core.email import EmailSender, build_interview_email, get_email_sender
+from core.email import EmailSender, build_interview_email
 from core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from core.pagination import PaginatedResponse
 from integrations import google_calendar, google_oauth
@@ -32,6 +31,7 @@ from interviews.schemas import (
 )
 from jobs.models import Job
 from notifications.models import Notification
+from notifications.service import dispatch_email
 from organisations.models import OrganisationMember, OrganisationRole
 
 logger = logging.getLogger("seekr.interviews")
@@ -53,15 +53,6 @@ FINAL_APPLICATION_STATUSES = frozenset(
 )
 ACTIVE_INTERVIEW_STATUSES = (InterviewStatus.SCHEDULED, InterviewStatus.RESCHEDULED)
 MANAGE_ROLES = (OrganisationRole.OWNER, OrganisationRole.ADMIN, OrganisationRole.RECRUITER)
-
-
-def _active_mailer(mailer: EmailSender | None) -> EmailSender | None:
-    if mailer is not None:
-        return mailer
-    settings = get_settings()
-    if settings.brevo_api_key.strip() and settings.brevo_sender_email.strip():
-        return get_email_sender()
-    return None
 
 
 def _to_interview_response(interview: Interview) -> InterviewResponse:
@@ -292,30 +283,21 @@ def _notify_interview_participants(
             )
         )
 
-    sender = _active_mailer(mailer)
-    if sender is None:
-        return
-
     for _user_id, email, name in recipients:
-        try:
-            msg = build_interview_email(
-                to=email,
-                recipient_name=name,
-                action=action,
-                job_title=job.title,
-                organisation_name=org_name,
-                interview_type=interview.interview_type.value,
-                scheduled_at_iso=scheduled_iso,
-                duration_minutes=interview.duration_minutes,
-                location_or_link=interview.location_or_link,
-                instructions=interview.instructions,
-                cancellation_reason=interview.cancellation_reason,
-            )
-            sender.send(msg)
-        except Exception as exc:
-            logger.warning(
-                "Best-effort interview email failed for %s: %s", email, type(exc).__name__
-            )
+        msg = build_interview_email(
+            to=email,
+            recipient_name=name,
+            action=action,
+            job_title=job.title,
+            organisation_name=org_name,
+            interview_type=interview.interview_type.value,
+            scheduled_at_iso=scheduled_iso,
+            duration_minutes=interview.duration_minutes,
+            location_or_link=interview.location_or_link,
+            instructions=interview.instructions,
+            cancellation_reason=interview.cancellation_reason,
+        )
+        dispatch_email(msg, mailer=mailer)
 
 
 def _sync_google_create(

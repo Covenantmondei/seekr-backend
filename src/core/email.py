@@ -253,6 +253,112 @@ def build_screening_result_email(
     return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)
 
 
+def build_application_status_email(
+    *,
+    to: str,
+    recipient_name: str,
+    job_title: str,
+    organisation_name: str,
+    event_type: str,
+    new_status: str | None = None,
+    reason: str | None = None,
+) -> EmailMessage:
+    safe_recipient = html.escape(recipient_name)
+    safe_job = html.escape(job_title)
+    safe_org = html.escape(organisation_name)
+
+    if event_type == "application_submitted":
+        subject = f"Application received: {job_title} — {organisation_name}"
+        intro = (
+            f"We received your application for {job_title} at {organisation_name}. "
+            "You can track its progress anytime in Seekr."
+        )
+    elif event_type == "new_application_received":
+        subject = f"New application: {job_title}"
+        intro = (
+            f"A new candidate applied for {job_title} at {organisation_name}. "
+            "Open Seekr to review the application."
+        )
+    elif event_type == "application_shortlisted":
+        subject = f"Application shortlisted: {job_title} — {organisation_name}"
+        intro = (
+            f"Great news — your application for {job_title} at {organisation_name} "
+            "has been shortlisted!"
+        )
+    elif event_type == "application_rejected":
+        subject = f"Update on your application: {job_title} — {organisation_name}"
+        intro = (
+            f"Thank you for applying for {job_title} at {organisation_name}. "
+            "Unfortunately, the hiring team will not be moving forward with your application."
+        )
+    else:
+        status_label = (new_status or "updated").replace("_", " ").title()
+        subject = f"Application status updated: {job_title} — {organisation_name}"
+        intro = (
+            f"Your application status for {job_title} at {organisation_name} "
+            f"has been updated to {status_label}."
+        )
+
+    lines = [f"Hi {recipient_name},", "", intro]
+    if reason:
+        lines.extend(["", f"Note: {reason}"])
+    body = "\n".join(lines) + "\n"
+
+    reason_html = f"<p><strong>Note:</strong> {html.escape(reason)}</p>" if reason else ""
+    html_body = (
+        "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+        "max-width: 520px; margin: 0 auto; color: #111827;'>"
+        f"<p>Hi {safe_recipient},</p>"
+        f"<p>{html.escape(intro)}</p>"
+        f"{reason_html}"
+        f"<p style='color: #6b7280; font-size: 13px;'>{safe_job} · {safe_org}</p>"
+        "</div>"
+    )
+    return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)
+
+
+def build_organisation_status_email(
+    *,
+    to: str,
+    recipient_name: str,
+    organisation_name: str,
+    status: str,
+    reason: str | None = None,
+    paused_jobs_count: int = 0,
+) -> EmailMessage:
+    safe_recipient = html.escape(recipient_name)
+    safe_org = html.escape(organisation_name)
+
+    if status == "verified":
+        subject = f"Organisation verified: {organisation_name}"
+        intro = (
+            f"Your organisation '{organisation_name}' has been verified on Seekr. "
+            "You can now publish job vacancies."
+        )
+    else:
+        subject = f"Organisation suspended: {organisation_name}"
+        intro = f"Your organisation '{organisation_name}' has been suspended on Seekr."
+        if paused_jobs_count > 0:
+            intro += f" {paused_jobs_count} published job(s) were automatically paused."
+
+    lines = [f"Hi {recipient_name},", "", intro]
+    if reason:
+        lines.extend(["", f"Reason: {reason}"])
+    body = "\n".join(lines) + "\n"
+
+    reason_html = f"<p><strong>Reason:</strong> {html.escape(reason)}</p>" if reason else ""
+    html_body = (
+        "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+        "max-width: 520px; margin: 0 auto; color: #111827;'>"
+        f"<p>Hi {safe_recipient},</p>"
+        f"<p>{html.escape(intro)}</p>"
+        f"{reason_html}"
+        f"<p style='color: #6b7280; font-size: 13px;'>Seekr Platform Team · {safe_org}</p>"
+        "</div>"
+    )
+    return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)
+
+
 def build_interview_email(
     *,
     to: str,
