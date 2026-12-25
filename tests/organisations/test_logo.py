@@ -36,7 +36,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
     # Cross-org upload blocked.
     assert (
         client.post(
-            f"/api/organisations/{org_a}/logo",
+            f"/api/organisations/{org_a}/logo/upload",
             headers=b_headers,
             files={"file": ("logo.png", SAMPLE_PNG, "image/png")},
         ).status_code
@@ -46,7 +46,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
     # Invalid & oversized rejected.
     assert (
         client.post(
-            f"/api/organisations/{org_a}/logo",
+            f"/api/organisations/{org_a}/logo/upload",
             headers=a_headers,
             files={"file": ("fake.png", b"not-an-image", "image/png")},
         ).status_code
@@ -55,7 +55,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
     too_big = SAMPLE_PNG + b"0" * (get_settings().max_logo_size_bytes + 1)
     assert (
         client.post(
-            f"/api/organisations/{org_a}/logo",
+            f"/api/organisations/{org_a}/logo/upload",
             headers=a_headers,
             files={"file": ("big.png", too_big, "image/png")},
         ).status_code
@@ -64,7 +64,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
 
     # Upload PNG logo.
     first = client.post(
-        f"/api/organisations/{org_a}/logo",
+        f"/api/organisations/{org_a}/logo/upload",
         headers=a_headers,
         files={"file": ("logo.png", SAMPLE_PNG, "image/png")},
     )
@@ -75,7 +75,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
 
     # Replace with JPEG -> old image deleted from storage.
     second = client.post(
-        f"/api/organisations/{org_a}/logo",
+        f"/api/organisations/{org_a}/logo/upload",
         headers=a_headers,
         files={"file": ("logo.jpg", SAMPLE_JPEG, "image/jpeg")},
     )
@@ -85,7 +85,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
 
     # Replace with WebP works too.
     third = client.post(
-        f"/api/organisations/{org_a}/logo",
+        f"/api/organisations/{org_a}/logo/upload",
         headers=a_headers,
         files={"file": ("logo.webp", SAMPLE_WEBP, "image/webp")},
     )
@@ -93,7 +93,7 @@ def test_organisation_logo_upload_replace_delete_and_access_control(
     assert len(storage.images) == 1
 
     # Delete clears logo_url and deletes asset.
-    deleted = client.delete(f"/api/organisations/{org_a}/logo", headers=a_headers)
+    deleted = client.delete(f"/api/organisations/{org_a}/logo/del", headers=a_headers)
     assert deleted.status_code == 200
     assert deleted.json()["logo_url"] is None
     assert len(storage.images) == 0

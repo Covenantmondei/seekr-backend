@@ -25,16 +25,16 @@ def test_cross_tenant_isolation(client: TestClient, mailer: CapturingMailer) -> 
     a_headers, org_a = _register_org(client, "owner@orga.com", "Org A")
     b_headers, org_b = _register_org(client, "owner@orgb.com", "Org B")
 
-    org_b_member_id = client.get(f"/api/organisations/{org_b}/members", headers=b_headers).json()[
-        0
-    ]["id"]
+    org_b_member_id = client.get(
+        f"/api/organisations/{org_b}/members/all", headers=b_headers
+    ).json()[0]["id"]
     org_b_inv_id = client.post(
-        f"/api/organisations/{org_b}/invitations",
+        f"/api/organisations/{org_b}/invitations/new-invite",
         headers=b_headers,
         json={"email": "invitee@orgb.com", "role": "recruiter"},
     ).json()["id"]
     org_b_job_id = client.post(
-        f"/api/organisations/{org_b}/jobs",
+        f"/api/organisations/{org_b}/jobs/new",
         headers=b_headers,
         json={
             "title": "Org B Secret Role",
@@ -51,16 +51,21 @@ def test_cross_tenant_isolation(client: TestClient, mailer: CapturingMailer) -> 
         ).status_code
         == 403
     )
-    assert client.get(f"/api/organisations/{org_b}/members", headers=a_headers).status_code == 403
     assert (
-        client.get(f"/api/organisations/{org_b}/invitations", headers=a_headers).status_code == 403
+        client.get(f"/api/organisations/{org_b}/members/all", headers=a_headers).status_code == 403
     )
-    assert client.get(f"/api/organisations/{org_b}/jobs", headers=a_headers).status_code == 403
+    assert (
+        client.get(
+            f"/api/organisations/{org_b}/invitations/all-invites", headers=a_headers
+        ).status_code
+        == 403
+    )
+    assert client.get(f"/api/organisations/{org_b}/jobs/all", headers=a_headers).status_code == 403
 
     # Using Org B resource IDs inside Org A's URL returns 404 (no cross-tenant leakage).
     assert (
         client.patch(
-            f"/api/organisations/{org_a}/members/{org_b_member_id}",
+            f"/api/organisations/{org_a}/members/{org_b_member_id}/update",
             headers=a_headers,
             json={"role": "interviewer"},
         ).status_code
@@ -68,18 +73,20 @@ def test_cross_tenant_isolation(client: TestClient, mailer: CapturingMailer) -> 
     )
     assert (
         client.delete(
-            f"/api/organisations/{org_a}/invitations/{org_b_inv_id}",
+            f"/api/organisations/{org_a}/invitations/{org_b_inv_id}/del",
             headers=a_headers,
         ).status_code
         == 404
     )
     assert (
-        client.get(f"/api/organisations/{org_a}/jobs/{org_b_job_id}", headers=a_headers).status_code
+        client.get(
+            f"/api/organisations/{org_a}/jobs/{org_b_job_id}/detail", headers=a_headers
+        ).status_code
         == 404
     )
     assert (
         client.patch(
-            f"/api/organisations/{org_a}/jobs/{org_b_job_id}",
+            f"/api/organisations/{org_a}/jobs/{org_b_job_id}/update",
             headers=a_headers,
             json={"title": "Tampered Title"},
         ).status_code

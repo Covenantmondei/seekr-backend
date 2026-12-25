@@ -40,7 +40,7 @@ def _invite_and_accept(
     role: str = "recruiter",
 ) -> str:
     inv = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": member_email, "role": role},
     )
@@ -70,7 +70,7 @@ def test_member_list_role_change_owner_guards_and_removal(
         client, mailer, owner_headers, org_id, "rec@acme.com", rec_headers, role="recruiter"
     )
 
-    members = client.get(f"/api/organisations/{org_id}/members", headers=rec_headers)
+    members = client.get(f"/api/organisations/{org_id}/members/all", headers=rec_headers)
     assert members.status_code == 200
     assert len(members.json()) == 3
     owner_member_id = next(m["id"] for m in members.json() if m["role"] == "owner")
@@ -78,7 +78,7 @@ def test_member_list_role_change_owner_guards_and_removal(
     # Last owner cannot be demoted or removed.
     assert (
         client.patch(
-            f"/api/organisations/{org_id}/members/{owner_member_id}",
+            f"/api/organisations/{org_id}/members/{owner_member_id}/update",
             headers=owner_headers,
             json={"role": "admin"},
         ).status_code
@@ -86,7 +86,7 @@ def test_member_list_role_change_owner_guards_and_removal(
     )
     assert (
         client.delete(
-            f"/api/organisations/{org_id}/members/{owner_member_id}",
+            f"/api/organisations/{org_id}/members/{owner_member_id}/remove",
             headers=owner_headers,
         ).status_code
         == 400
@@ -95,7 +95,7 @@ def test_member_list_role_change_owner_guards_and_removal(
     # Admin cannot modify or remove an owner or promote someone to owner.
     assert (
         client.patch(
-            f"/api/organisations/{org_id}/members/{owner_member_id}",
+            f"/api/organisations/{org_id}/members/{owner_member_id}/update",
             headers=admin_headers,
             json={"role": "recruiter"},
         ).status_code
@@ -103,7 +103,7 @@ def test_member_list_role_change_owner_guards_and_removal(
     )
     assert (
         client.patch(
-            f"/api/organisations/{org_id}/members/{rec_member_id}",
+            f"/api/organisations/{org_id}/members/{rec_member_id}/update",
             headers=admin_headers,
             json={"role": "owner"},
         ).status_code
@@ -111,7 +111,7 @@ def test_member_list_role_change_owner_guards_and_removal(
     )
     assert (
         client.delete(
-            f"/api/organisations/{org_id}/members/{owner_member_id}",
+            f"/api/organisations/{org_id}/members/{owner_member_id}/remove",
             headers=admin_headers,
         ).status_code
         == 403
@@ -119,7 +119,7 @@ def test_member_list_role_change_owner_guards_and_removal(
 
     # Admin can demote recruiter to interviewer.
     updated = client.patch(
-        f"/api/organisations/{org_id}/members/{rec_member_id}",
+        f"/api/organisations/{org_id}/members/{rec_member_id}/update",
         headers=admin_headers,
         json={"role": "interviewer"},
     )
@@ -128,7 +128,7 @@ def test_member_list_role_change_owner_guards_and_removal(
 
     # Recruiter can leave themselves.
     leave = client.delete(
-        f"/api/organisations/{org_id}/members/{rec_member_id}",
+        f"/api/organisations/{org_id}/members/{rec_member_id}/remove",
         headers=rec_headers,
     )
     assert leave.status_code == 200
@@ -144,7 +144,7 @@ def test_member_list_role_change_owner_guards_and_removal(
 
     # Owner can remove admin.
     removed = client.delete(
-        f"/api/organisations/{org_id}/members/{admin_member_id}",
+        f"/api/organisations/{org_id}/members/{admin_member_id}/remove",
         headers=owner_headers,
     )
     assert removed.status_code == 200

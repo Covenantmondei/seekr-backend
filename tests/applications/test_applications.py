@@ -1,8 +1,10 @@
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from applications import service as app_service
 from conftest import CapturingMailer
 from organisations.models import Organisation, OrganisationStatus
 
@@ -34,7 +36,7 @@ def _create_verified_org_with_job(
     db.commit()
 
     job = client.post(
-        f"/api/organisations/{org_id}/jobs",
+        f"/api/organisations/{org_id}/jobs/new",
         headers=headers,
         json={
             "title": f"{org_name} Backend Engineer",
@@ -59,7 +61,7 @@ def _register_applicant_with_cv(
     ).json()
     headers = {"Authorization": f"Bearer {reg['tokens']['access_token']}"}
     cv = client.post(
-        "/api/applicants/me/resumes",
+        "/api/applicants/me/resumes/upload",
         headers=headers,
         data={"title": f"{full_name} CV"},
         files={"file": ("cv.pdf", SAMPLE_PDF, "application/pdf")},
@@ -71,7 +73,14 @@ def _register_applicant_with_cv(
 def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
     client: TestClient,
     test_db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    queued_eval_ids: list[uuid.UUID] = []
+    monkeypatch.setattr(
+        app_service,
+        "enqueue_evaluation",
+        lambda _db, eval_id: queued_eval_ids.append(eval_id),
+    )
     org_a_headers, org_a_id, job_ai_id = _create_verified_org_with_job(
         client, test_db_session, "ownera@acme.com", "Acme", ai_screening_enabled=True
     )
@@ -87,7 +96,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
 
     # Cannot apply with someone else's CV.
     foreign_cv = client.post(
-        f"/api/jobs/{job_ai_id}/applications",
+        f"/api/jobs/{job_ai_id}/applications/apply",
         headers=ada_headers,
         json={"resume_id": bob_cv_id, "ai_consent": True},
     )
@@ -95,7 +104,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
 
     # AI enabled + consent=True -> screening_pending.
     app_ai = client.post(
-        f"/api/jobs/{job_ai_id}/applications",
+        f"/api/jobs/{job_ai_id}/applications/apply",
         headers=ada_headers,
         json={"resume_id": ada_cv_id, "cover_letter": "Hire me!", "ai_consent": True},
     )
@@ -108,10 +117,11 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
         "submitted",
         "screening_pending",
     ]
+    assert len(queued_eval_ids) == 1
 
     # Duplicate application blocked.
     dup = client.post(
-        f"/api/jobs/{job_ai_id}/applications",
+        f"/api/jobs/{job_ai_id}/applications/apply",
         headers=ada_headers,
         json={"resume_id": ada_cv_id, "ai_consent": True},
     )
@@ -120,7 +130,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
 
     # AI enabled + consent=False -> awaiting_recruiter_review.
     bob_app = client.post(
-        f"/api/jobs/{job_ai_id}/applications",
+        f"/api/jobs/{job_ai_id}/applications/apply",
         headers=bob_headers,
         json={"resume_id": bob_cv_id, "ai_consent": False},
     )
@@ -130,7 +140,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
 
     # AI disabled + consent=True -> awaiting_recruiter_review.
     no_ai_app = client.post(
-        f"/api/jobs/{job_no_ai_id}/applications",
+        f"/api/jobs/{job_no_ai_id}/applications/apply",
         headers=ada_headers,
         json={"resume_id": ada_cv_id, "ai_consent": True},
     )
@@ -140,7 +150,9 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
     # Soft-deleting CV keeps it downloadable in already-submitted application,
     # but blocks new applications using it.
     assert (
-        client.delete(f"/api/applicants/me/resumes/{ada_cv_id}", headers=ada_headers).status_code
+        client.delete(
+            f"/api/applicants/me/resumes/{ada_cv_id}/del", headers=ada_headers
+        ).status_code
         == 200
     )
     cv_dl = client.get(
@@ -153,7 +165,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
     # Org B cannot view or download Org A's application.
     assert (
         client.get(
-            f"/api/organisations/{org_b_id}/applications/{app_id}",
+            f"/api/organisations/{org_b_id}/applications/{app_id}/detail",
             headers=org_b_headers,
         ).status_code
         == 404
@@ -169,20 +181,20 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
     # Recruiter search & filters.
     assert (
         client.get(
-            f"/api/organisations/{org_a_id}/applications?q=Ada", headers=org_a_headers
+            f"/api/organisations/{org_a_id}/applications/all?q=Ada", headers=org_a_headers
         ).json()["total"]
         == 1
     )
     assert (
         client.get(
-            f"/api/organisations/{org_a_id}/applications?ai_consent=false",
+            f"/api/organisations/{org_a_id}/applications/all?ai_consent=false",
             headers=org_a_headers,
         ).json()["total"]
         == 1
     )
     assert (
         client.get(
-            f"/api/organisations/{org_a_id}/jobs/{job_ai_id}/applications?status=screening_pending",
+            f"/api/organisations/{org_a_id}/jobs/{job_ai_id}/applications/all?status=screening_pending",
             headers=org_a_headers,
         ).json()["total"]
         == 1
@@ -190,7 +202,7 @@ def test_apply_consent_duplicate_soft_deleted_cv_and_recruiter_flow(
 
     # Recruiter detail includes applicant profile, soft-deleted flag on CV, and history.
     detail = client.get(
-        f"/api/organisations/{org_a_id}/applications/{app_id}",
+        f"/api/organisations/{org_a_id}/applications/{app_id}/detail",
         headers=org_a_headers,
     )
     assert detail.status_code == 200
@@ -261,13 +273,13 @@ def test_interviewer_can_read_but_cannot_shortlist_or_reject(
     )
     ada_headers, ada_cv_id = _register_applicant_with_cv(client, "ada2@example.com", "Ada Two")
     app_id = client.post(
-        f"/api/jobs/{job_id}/applications",
+        f"/api/jobs/{job_id}/applications/apply",
         headers=ada_headers,
         json={"resume_id": ada_cv_id, "ai_consent": False},
     ).json()["id"]
 
     client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "int@intorg.com", "role": "interviewer"},
     )
@@ -289,7 +301,7 @@ def test_interviewer_can_read_but_cannot_shortlist_or_reject(
 
     assert (
         client.get(
-            f"/api/organisations/{org_id}/applications/{app_id}",
+            f"/api/organisations/{org_id}/applications/{app_id}/detail",
             headers=int_headers,
         ).status_code
         == 200

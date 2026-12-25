@@ -33,7 +33,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
 
     # Upload PDF v1.
     v1 = client.post(
-        "/api/applicants/me/resumes",
+        "/api/applicants/me/resumes/upload",
         headers=ada,
         data={"title": "Backend CV"},
         files={"file": ("ada_cv.pdf", SAMPLE_PDF, "application/pdf")},
@@ -47,7 +47,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     # Upload DOCX v2.
     docx_bytes = make_sample_docx()
     v2 = client.post(
-        "/api/applicants/me/resumes",
+        "/api/applicants/me/resumes/upload",
         headers=ada,
         files={
             "file": (
@@ -63,7 +63,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     # Reject empty, spoofed PDF, fake DOCX, unsupported extension, and oversized files.
     assert (
         client.post(
-            "/api/applicants/me/resumes",
+            "/api/applicants/me/resumes/upload",
             headers=ada,
             files={"file": ("empty.pdf", b"", "application/pdf")},
         ).status_code
@@ -71,7 +71,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     )
     assert (
         client.post(
-            "/api/applicants/me/resumes",
+            "/api/applicants/me/resumes/upload",
             headers=ada,
             files={"file": ("fake.pdf", b"not really a pdf", "application/pdf")},
         ).status_code
@@ -79,7 +79,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     )
     assert (
         client.post(
-            "/api/applicants/me/resumes",
+            "/api/applicants/me/resumes/upload",
             headers=ada,
             files={"file": ("fake.docx", b"PK\x03\x04notzip", "application/octet-stream")},
         ).status_code
@@ -87,7 +87,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     )
     assert (
         client.post(
-            "/api/applicants/me/resumes",
+            "/api/applicants/me/resumes/upload",
             headers=ada,
             files={"file": ("script.exe", b"MZ1234", "application/octet-stream")},
         ).status_code
@@ -96,7 +96,7 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
 
     oversized = SAMPLE_PDF + (b"0" * (get_settings().max_resume_size_bytes + 1))
     too_big = client.post(
-        "/api/applicants/me/resumes",
+        "/api/applicants/me/resumes/upload",
         headers=ada,
         files={"file": ("huge.pdf", oversized, "application/pdf")},
     )
@@ -114,14 +114,14 @@ def test_resume_upload_versioning_validation_download_and_soft_delete(
     )
 
     # Soft delete hides CV from active list and download, while next upload becomes v3.
-    deleted = client.delete(f"/api/applicants/me/resumes/{v1_id}", headers=ada)
+    deleted = client.delete(f"/api/applicants/me/resumes/{v1_id}/del", headers=ada)
     assert deleted.status_code == 200
-    assert client.get(f"/api/applicants/me/resumes/{v1_id}", headers=ada).status_code == 404
-    listed = client.get("/api/applicants/me/resumes", headers=ada).json()
+    assert client.get(f"/api/applicants/me/resumes/{v1_id}/detail", headers=ada).status_code == 404
+    listed = client.get("/api/applicants/me/resumes/list", headers=ada).json()
     assert len(listed) == 1 and listed[0]["version"] == 2
 
     v3 = client.post(
-        "/api/applicants/me/resumes",
+        "/api/applicants/me/resumes/upload",
         headers=ada,
         files={"file": ("ada_v3.pdf", SAMPLE_PDF, "application/pdf")},
     )

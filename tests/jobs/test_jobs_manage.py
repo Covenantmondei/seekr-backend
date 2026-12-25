@@ -44,7 +44,7 @@ def test_job_crud_skills_screening_and_publish_guards(
 
     # Create draft job with required + preferred skills (mixed case + overlap).
     created = client.post(
-        f"/api/organisations/{org_id}/jobs",
+        f"/api/organisations/{org_id}/jobs/new",
         headers=headers,
         json={
             "title": "Backend Engineer",
@@ -113,7 +113,7 @@ def test_job_crud_skills_screening_and_publish_guards(
     assert screening.json()["screening_criteria"] is None
 
     edited = client.patch(
-        f"/api/organisations/{org_id}/jobs/{job_id}",
+        f"/api/organisations/{org_id}/jobs/{job_id}/update",
         headers=headers,
         json={"salary_min": "100000"},
     )
@@ -136,7 +136,8 @@ def test_job_crud_skills_screening_and_publish_guards(
     deleted = client.delete(f"/api/organisations/{org_id}/jobs/{job_id}", headers=headers)
     assert deleted.status_code == 200
     assert (
-        client.get(f"/api/organisations/{org_id}/jobs/{job_id}", headers=headers).status_code == 404
+        client.get(f"/api/organisations/{org_id}/jobs/{job_id}/detail", headers=headers).status_code
+        == 404
     )
 
 
@@ -149,7 +150,7 @@ def test_interviewer_cannot_mutate_jobs_and_deadline_autoclose(
     _set_org_status(test_db_session, org_id, OrganisationStatus.VERIFIED)
 
     inv = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "int@acme.com", "role": "interviewer"},
     )
@@ -179,7 +180,7 @@ def test_interviewer_cannot_mutate_jobs_and_deadline_autoclose(
 
     # Interviewer cannot create job.
     denied = client.post(
-        f"/api/organisations/{org_id}/jobs",
+        f"/api/organisations/{org_id}/jobs/new",
         headers=int_headers,
         json={
             "title": "Blocked Job",
@@ -191,7 +192,7 @@ def test_interviewer_cannot_mutate_jobs_and_deadline_autoclose(
 
     future_deadline = (utcnow() + timedelta(days=5)).isoformat()
     created = client.post(
-        f"/api/organisations/{org_id}/jobs",
+        f"/api/organisations/{org_id}/jobs/new",
         headers=owner_headers,
         json={
             "title": "Deadline Role",
@@ -211,7 +212,9 @@ def test_interviewer_cannot_mutate_jobs_and_deadline_autoclose(
 
     # Interviewer can read org jobs.
     assert (
-        client.get(f"/api/organisations/{org_id}/jobs/{job_id}", headers=int_headers).status_code
+        client.get(
+            f"/api/organisations/{org_id}/jobs/{job_id}/detail", headers=int_headers
+        ).status_code
         == 200
     )
 
@@ -221,7 +224,7 @@ def test_interviewer_cannot_mutate_jobs_and_deadline_autoclose(
     job_row.application_deadline = utcnow() - timedelta(minutes=1)
     test_db_session.commit()
 
-    fetched = client.get(f"/api/organisations/{org_id}/jobs/{job_id}", headers=owner_headers)
+    fetched = client.get(f"/api/organisations/{org_id}/jobs/{job_id}/detail", headers=owner_headers)
     assert fetched.status_code == 200
     assert fetched.json()["status"] == "closed"
     assert fetched.json()["closed_at"] is not None

@@ -223,14 +223,14 @@ def test_interview_full_lifecycle_google_meet_fallback_feedback_and_privacy(
     # Unassigned cannot submit feedback; assigned submits ONCE (immutable).
     assert (
         client.post(
-            f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/feedback",
+            f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/submit-feedback",
             headers=ctx["other_int_headers"],
             json={"rating": 4, "recommendation": "yes"},
         ).status_code
         == 403
     )
     fb = client.post(
-        f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/feedback",
+        f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/submit-feedback",
         headers=ctx["int_headers"],
         json={
             "rating": 5,
@@ -240,7 +240,7 @@ def test_interview_full_lifecycle_google_meet_fallback_feedback_and_privacy(
     )
     assert fb.status_code == 201
     dup_fb = client.post(
-        f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/feedback",
+        f"/api/organisations/{org_id}/interviews/{iv_manual['id']}/submit-feedback",
         headers=ctx["int_headers"],
         json={"rating": 2, "recommendation": "no"},
     )

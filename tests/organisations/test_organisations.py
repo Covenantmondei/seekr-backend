@@ -27,7 +27,7 @@ def test_create_list_get_and_update_organisation(client: TestClient) -> None:
     headers, first_org_id = _register_org(client, org_name="Acme Corp")
 
     created = client.post(
-        "/api/organisations",
+        "/api/organisations/new",
         headers=headers,
         json={
             "name": "Acme Corp",
@@ -44,7 +44,7 @@ def test_create_list_get_and_update_organisation(client: TestClient) -> None:
     assert second_org["status"] == "pending"
     assert second_org["is_personal"] is False
 
-    listed = client.get("/api/organisations", headers=headers)
+    listed = client.get("/api/organisations/all", headers=headers)
     assert listed.status_code == 200
     assert {item["id"] for item in listed.json()} == {first_org_id, second_org["id"]}
 

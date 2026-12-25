@@ -25,13 +25,13 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
         },
     ).json()
     owner_headers = {"Authorization": f"Bearer {owner_resp['tokens']['access_token']}"}
-    assert client.get("/api/applicants/me", headers=owner_headers).status_code == 403
-    assert client.post("/api/applicants/me", headers=owner_headers).status_code == 201
-    assert client.post("/api/applicants/me", headers=owner_headers).status_code == 409
+    assert client.get("/api/applicants/me/profile", headers=owner_headers).status_code == 403
+    assert client.post("/api/applicants/me/new", headers=owner_headers).status_code == 201
+    assert client.post("/api/applicants/me/new", headers=owner_headers).status_code == 409
 
     # Update profile summary.
     updated = client.patch(
-        "/api/applicants/me",
+        "/api/applicants/me/update",
         headers=ada,
         json={"headline": "Python Engineer", "years_of_experience": 5, "location": "London"},
     )
@@ -40,7 +40,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
 
     # Education validation + CRUD.
     bad_edu = client.post(
-        "/api/applicants/me/education",
+        "/api/applicants/me/education/add",
         headers=ada,
         json={
             "institution": "University",
@@ -52,7 +52,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
     assert bad_edu.status_code == 422
 
     edu = client.post(
-        "/api/applicants/me/education",
+        "/api/applicants/me/education/add",
         headers=ada,
         json={
             "institution": "Oxford",
@@ -67,17 +67,19 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
     # Bob cannot modify or delete Ada's education entry.
     assert (
         client.patch(
-            f"/api/applicants/me/education/{edu_id}",
+            f"/api/applicants/me/education/{edu_id}/update",
             headers=bob,
             json={"grade": "First"},
         ).status_code
         == 404
     )
-    assert client.delete(f"/api/applicants/me/education/{edu_id}", headers=bob).status_code == 404
+    assert (
+        client.delete(f"/api/applicants/me/education/{edu_id}/del", headers=bob).status_code == 404
+    )
 
     # Work experience with is_current clears end_date.
     exp = client.post(
-        "/api/applicants/me/work-experiences",
+        "/api/applicants/me/work-experiences/add",
         headers=ada,
         json={
             "company": "Seekr",
@@ -92,7 +94,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
 
     # Certifications CRUD.
     cert = client.post(
-        "/api/applicants/me/certifications",
+        "/api/applicants/me/certifications/add",
         headers=ada,
         json={
             "name": "AWS SAA",
@@ -104,7 +106,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
 
     # Skills replace & delete.
     skills = client.put(
-        "/api/applicants/me/skills",
+        "/api/applicants/me/skills/update",
         headers=ada,
         json={
             "skills": [
@@ -117,7 +119,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
     assert [s["skill"]["name"] for s in skills.json()] == ["fastapi", "python"]
     fastapi_skill_id = skills.json()[0]["skill"]["id"]
 
-    full = client.get("/api/applicants/me", headers=ada)
+    full = client.get("/api/applicants/me/profile", headers=ada)
     assert full.status_code == 200
     assert len(full.json()["education"]) == 1
     assert len(full.json()["work_experiences"]) == 1
@@ -125,7 +127,7 @@ def test_profile_and_career_sections_crud_with_isolation(client: TestClient) -> 
     assert len(full.json()["skills"]) == 2
 
     assert (
-        client.delete(f"/api/applicants/me/skills/{fastapi_skill_id}", headers=ada).status_code
+        client.delete(f"/api/applicants/me/skills/{fastapi_skill_id}/del", headers=ada).status_code
         == 200
     )
-    assert len(client.get("/api/applicants/me/skills", headers=ada).json()) == 1
+    assert len(client.get("/api/applicants/me/skills/list", headers=ada).json()) == 1

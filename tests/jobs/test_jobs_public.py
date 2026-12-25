@@ -33,7 +33,9 @@ def _create_verified_org_and_job(
         org.status = OrganisationStatus.VERIFIED
         db.commit()
 
-    job = client.post(f"/api/organisations/{org_id}/jobs", headers=headers, json=job_payload).json()
+    job = client.post(
+        f"/api/organisations/{org_id}/jobs/new", headers=headers, json=job_payload
+    ).json()
     if publish and verified:
         pub = client.post(f"/api/organisations/{org_id}/jobs/{job['id']}/publish", headers=headers)
         assert pub.status_code == 200
@@ -117,5 +119,7 @@ def test_public_job_listing_search_filters_and_privacy(
     # OpenAPI auth check: public endpoints have no security; org endpoints use PermissionAuth.
     paths = client.get("/openapi.json").json()["paths"]
     assert "security" not in paths["/api/jobs"]["get"]
-    assert paths["/api/organisations/{org_id}/jobs"]["post"]["security"] == [{"PermissionAuth": []}]
-    assert paths["/api/organisations"]["post"]["security"] == [{"HttpJwtAuth": []}]
+    assert paths["/api/organisations/{org_id}/jobs/new"]["post"]["security"] == [
+        {"PermissionAuth": []}
+    ]
+    assert paths["/api/organisations/new"]["post"]["security"] == [{"HttpJwtAuth": []}]

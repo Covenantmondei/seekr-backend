@@ -39,7 +39,7 @@ def test_invitation_lifecycle_and_guards(
     solo_headers = {"Authorization": f"Bearer {rec_resp['tokens']['access_token']}"}
     solo_org_id = rec_resp["organisation"]["organisation_id"]
     personal_inv = client.post(
-        f"/api/organisations/{solo_org_id}/invitations",
+        f"/api/organisations/{solo_org_id}/invitations/new-invite",
         headers=solo_headers,
         json={"email": "other@example.com", "role": "recruiter"},
     )
@@ -48,7 +48,7 @@ def test_invitation_lifecycle_and_guards(
 
     # Cannot invite existing active member.
     already = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "owner@acme.com", "role": "admin"},
     )
@@ -56,7 +56,7 @@ def test_invitation_lifecycle_and_guards(
 
     # Create invitation and duplicate replaces old pending invite.
     inv1 = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "new@acme.com", "role": "recruiter"},
     )
@@ -64,7 +64,7 @@ def test_invitation_lifecycle_and_guards(
     token1 = mailer.extract_last_token(to="new@acme.com")
 
     inv2 = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "new@acme.com", "role": "interviewer"},
     )
@@ -122,19 +122,19 @@ def test_invitation_lifecycle_and_guards(
 
     # Revoke & expiry checks.
     inv3 = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "revoke@acme.com", "role": "recruiter"},
     )
     revoked = client.delete(
-        f"/api/organisations/{org_id}/invitations/{inv3.json()['id']}",
+        f"/api/organisations/{org_id}/invitations/{inv3.json()['id']}/del",
         headers=owner_headers,
     )
     assert revoked.status_code == 200
     assert revoked.json()["status"] == "revoked"
 
     inv4 = client.post(
-        f"/api/organisations/{org_id}/invitations",
+        f"/api/organisations/{org_id}/invitations/new-invite",
         headers=owner_headers,
         json={"email": "expired@acme.com", "role": "recruiter"},
     )
