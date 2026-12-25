@@ -7,6 +7,7 @@ from accounts.dependencies import get_current_user, require_org_role
 from accounts.models import User
 from core.dependencies import get_db, get_mailer
 from core.email import EmailSender
+from core.rate_limit import rate_limit
 from core.responses import COMMON_ERROR_RESPONSES
 from organisations import service
 from organisations.models import InvitationStatus, OrganisationMember, OrganisationRole
@@ -35,6 +36,7 @@ router = APIRouter(
     "/accept",
     response_model=OrganisationMemberResponse,
     summary="Accept an organisation invitation token",
+    dependencies=[Depends(rate_limit("invite_accept", limit=10, window_seconds=60))],
 )
 def accept_invitation(
     payload: InvitationAcceptRequest,
@@ -93,4 +95,6 @@ def revoke_invitation(
     ),
     db: Session = Depends(get_db),
 ) -> InvitationResponse:
-    return InvitationResponse.model_validate(service.revoke_invitation(db, org_id, invitation_id))
+    return InvitationResponse.model_validate(
+        service.revoke_invitation(db, org_id, invitation_id, actor_user_id=_actor.user_id)
+    )

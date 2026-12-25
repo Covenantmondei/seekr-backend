@@ -111,7 +111,7 @@ def delete_job(
     _actor: OrganisationMember = Depends(require_org_role(*JOB_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    service.delete_job(db, org_id, job_id)
+    service.delete_job(db, org_id, job_id, actor_user_id=_actor.user_id)
     return MessageResponse(message="Job deleted successfully.")
 
 
@@ -126,7 +126,7 @@ def publish_job(
     _actor: OrganisationMember = Depends(require_org_role(*JOB_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ) -> JobResponse:
-    return service.publish_job(db, org_id, job_id)
+    return service.publish_job(db, org_id, job_id, actor_user_id=_actor.user_id)
 
 
 @router.post(
@@ -140,7 +140,7 @@ def pause_job(
     _actor: OrganisationMember = Depends(require_org_role(*JOB_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ) -> JobResponse:
-    return service.pause_job(db, org_id, job_id)
+    return service.pause_job(db, org_id, job_id, actor_user_id=_actor.user_id)
 
 
 @router.post(
@@ -154,7 +154,7 @@ def close_job(
     _actor: OrganisationMember = Depends(require_org_role(*JOB_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ) -> JobResponse:
-    return service.close_job(db, org_id, job_id)
+    return service.close_job(db, org_id, job_id, actor_user_id=_actor.user_id)
 
 
 @router.put(
@@ -169,4 +169,6 @@ def update_screening(
     _actor: OrganisationMember = Depends(require_org_role(*JOB_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ) -> JobResponse:
-    return service.update_screening_config(db, org_id, job_id, payload)
+    return service.update_screening_config(
+        db, org_id, job_id, payload, actor_user_id=_actor.user_id
+    )
