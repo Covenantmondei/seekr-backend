@@ -70,7 +70,7 @@ def verify_organisation(
     _admin: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ) -> AdminOrganisationActionResponse:
-    return service.verify_organisation(db, org_id)
+    return service.verify_organisation(db, org_id, actor_user_id=_admin.id)
 
 
 @router.post(
@@ -84,4 +84,4 @@ def suspend_organisation(
     _admin: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ) -> AdminOrganisationActionResponse:
-    return service.suspend_organisation(db, org_id, payload.reason)
+    return service.suspend_organisation(db, org_id, payload.reason, actor_user_id=_admin.id)

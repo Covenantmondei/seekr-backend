@@ -84,7 +84,9 @@ def add_education(
     return EducationResponse.model_validate(service.add_education(db, profile.id, payload))
 
 
-@router.get("/education/list", response_model=list[EducationResponse], summary="List education entries")
+@router.get(
+    "/education/list", response_model=list[EducationResponse], summary="List education entries"
+)
 def list_education(
     profile: ApplicantProfile = Depends(require_applicant),
     db: Session = Depends(get_db),

@@ -5,6 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from accounts.models import User
+from audit.service import record_audit_log
 from core.config import get_settings
 from core.database import ensure_utc, utcnow
 from core.email import EmailSender, build_organisation_invitation_email
@@ -112,6 +113,15 @@ def create_organisation(
         role=OrganisationRole.OWNER,
     )
     db.add(membership)
+    record_audit_log(
+        db,
+        action="organisation.created",
+        resource_type="organisation",
+        resource_id=organisation.id,
+        user_id=user.id,
+        organisation_id=organisation.id,
+        details={"name": organisation.name, "slug": organisation.slug},
+    )
     db.commit()
     db.refresh(organisation)
 
@@ -182,13 +192,26 @@ def update_organisation(
     db: Session,
     org_id: uuid.UUID,
     payload: OrganisationUpdateRequest,
+    *,
+    actor_user_id: uuid.UUID | None = None,
 ) -> Organisation:
     org = _get_active_org_or_404(db, org_id)
     updates = payload.model_dump(exclude_unset=True)
+    changed_fields: list[str] = []
     for field, value in updates.items():
         if field == "name" and value is None:
             continue
         setattr(org, field, value)
+        changed_fields.append(field)
+    record_audit_log(
+        db,
+        action="organisation.updated",
+        resource_type="organisation",
+        resource_id=org.id,
+        user_id=actor_user_id,
+        organisation_id=org.id,
+        details={"fields": changed_fields},
+    )
     db.commit()
     db.refresh(org)
     return org
@@ -293,7 +316,21 @@ def update_member_role(
             code="LAST_OWNER_REQUIRED",
         )
 
+    old_role = member.role
     member.role = new_role
+    record_audit_log(
+        db,
+        action="member.role_changed",
+        resource_type="organisation_member",
+        resource_id=member.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={
+            "target_user_id": str(member.user_id),
+            "from_role": old_role.value,
+            "to_role": new_role.value,
+        },
+    )
     db.commit()
     db.refresh(member)
     return _to_member_response(member)
@@ -335,6 +372,15 @@ def remove_member(
         )
 
     member.is_active = False
+    record_audit_log(
+        db,
+        action="member.removed",
+        resource_type="organisation_member",
+        resource_id=member.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={"target_user_id": str(member.user_id), "self_removal": is_self},
+    )
     db.commit()
 
 
@@ -409,6 +455,15 @@ def create_invitation(
         frontend_url=settings.frontend_url,
     )
     mailer.send(email_msg)
+    record_audit_log(
+        db,
+        action="invitation.created",
+        resource_type="organisation_invitation",
+        resource_id=invitation.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={"email": email, "role": payload.role.value},
+    )
     db.commit()
     db.refresh(invitation)
     return invitation
@@ -433,6 +488,8 @@ def revoke_invitation(
     db: Session,
     org_id: uuid.UUID,
     invitation_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
 ) -> OrganisationInvitation:
     invitation = db.scalar(
         select(OrganisationInvitation).where(
@@ -450,6 +507,15 @@ def revoke_invitation(
         )
 
     invitation.status = InvitationStatus.REVOKED
+    record_audit_log(
+        db,
+        action="invitation.revoked",
+        resource_type="organisation_invitation",
+        resource_id=invitation.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"email": invitation.email},
+    )
     db.commit()
     db.refresh(invitation)
     return invitation
@@ -519,6 +585,15 @@ def accept_invitation(
 
     invitation.status = InvitationStatus.ACCEPTED
     invitation.accepted_at = now
+    record_audit_log(
+        db,
+        action="invitation.accepted",
+        resource_type="organisation_invitation",
+        resource_id=invitation.id,
+        user_id=user.id,
+        organisation_id=invitation.organisation_id,
+        details={"role": invitation.role.value},
+    )
     db.commit()
     db.refresh(member)
     return _to_member_response(member)
