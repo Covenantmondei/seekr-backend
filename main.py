@@ -21,6 +21,10 @@ from routers.applicants import resumes as applicant_resumes  # noqa: E402
 from routers.applications import applicant as applications_applicant  # noqa: E402
 from routers.applications import recruiter as applications_recruiter  # noqa: E402
 from routers.health import router as health_router  # noqa: E402
+from routers.integrations import google as google_integration  # noqa: E402
+from routers.interviews import applicant as interviews_applicant  # noqa: E402
+from routers.interviews import feedback as interviews_feedback  # noqa: E402
+from routers.interviews import manage as interviews_manage  # noqa: E402
 from routers.jobs import manage as jobs_manage  # noqa: E402
 from routers.jobs import public as jobs_public  # noqa: E402
 from routers.organisations import invitations as org_invitations  # noqa: E402
@@ -53,6 +57,14 @@ OPENAPI_TAGS = [
     {
         "name": "AI Screening",
         "description": "AI-assisted CV screening reports, retries, and recruiter overrides.",
+    },
+    {
+        "name": "Google Integration",
+        "description": "OAuth connection for Google Calendar and auto-generated Meet links.",
+    },
+    {
+        "name": "Interviews",
+        "description": "Human interview scheduling, interviewer assignments, and feedback.",
     },
 ]
 
@@ -114,6 +126,10 @@ def create_app() -> FastAPI:
     api_router.include_router(applications_applicant.router)
     api_router.include_router(applications_recruiter.router)
     api_router.include_router(screening_evaluations.router)
+    api_router.include_router(google_integration.router)
+    api_router.include_router(interviews_manage.router)
+    api_router.include_router(interviews_feedback.router)
+    api_router.include_router(interviews_applicant.router)
 
     app.include_router(api_router)
 

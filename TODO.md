@@ -54,7 +54,7 @@
 - Notify the recruiter when done
 - Recruiter override recorded
 
-7. Human interviews (P1)
+7. Human interviews (P1) ✅ 
 Schedule, reschedule, cancel
 Assign interviewers from organisation members
 Type, time, location or link, instructions
