@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from applicants.models import ApplicantProfile
 from applications.models import Application, ApplicationStageHistory, ApplicationStatus
+from audit.service import record_audit_log
 from core.database import ensure_utc, utcnow
 from core.email import EmailSender, build_interview_email
 from core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -469,6 +470,19 @@ def schedule_interview(
         reason="Human interview scheduled",
     )
     _notify_interview_participants(db, interview, action="scheduled", mailer=mailer)
+    record_audit_log(
+        db,
+        action="interview.scheduled",
+        resource_type="interview",
+        resource_id=interview.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={
+            "application_id": str(app.id),
+            "interview_type": interview.interview_type.value,
+            "scheduled_at": ensure_utc(interview.scheduled_at).isoformat(),
+        },
+    )
     db.commit()
     return _to_interview_response(_load_org_interview_or_404(db, org_id, interview.id))
 
@@ -608,6 +622,18 @@ def reschedule_interview(
         reason="Human interview rescheduled",
     )
     _notify_interview_participants(db, interview, action="rescheduled", mailer=mailer)
+    record_audit_log(
+        db,
+        action="interview.rescheduled",
+        resource_type="interview",
+        resource_id=interview.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={
+            "application_id": str(interview.application_id),
+            "scheduled_at": ensure_utc(interview.scheduled_at).isoformat(),
+        },
+    )
     db.commit()
     return _to_interview_response(_load_org_interview_or_404(db, org_id, interview.id))
 
@@ -643,6 +669,15 @@ def cancel_interview(
         )
 
     _notify_interview_participants(db, interview, action="cancelled", mailer=mailer)
+    record_audit_log(
+        db,
+        action="interview.cancelled",
+        resource_type="interview",
+        resource_id=interview.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={"application_id": str(interview.application_id), "reason": payload.reason},
+    )
     db.commit()
     return _to_interview_response(_load_org_interview_or_404(db, org_id, interview.id))
 
@@ -672,6 +707,15 @@ def update_interview_status(
                 changed_by_user_id=actor.user_id,
                 reason="Human interview completed",
             )
+    record_audit_log(
+        db,
+        action="interview.status_changed",
+        resource_type="interview",
+        resource_id=interview.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={"status": new_status.value},
+    )
     db.commit()
     return _to_interview_response(_load_org_interview_or_404(db, org_id, interview.id))
 
@@ -718,6 +762,20 @@ def submit_interview_feedback(
         comments=payload.comments,
     )
     db.add(feedback)
+    db.flush()
+    record_audit_log(
+        db,
+        action="interview.feedback_submitted",
+        resource_type="interview_feedback",
+        resource_id=feedback.id,
+        user_id=actor.user_id,
+        organisation_id=org_id,
+        details={
+            "interview_id": str(interview.id),
+            "rating": payload.rating,
+            "recommendation": payload.recommendation.value,
+        },
+    )
     db.commit()
     db.refresh(feedback)
     return InterviewFeedbackResponse.model_validate(feedback)

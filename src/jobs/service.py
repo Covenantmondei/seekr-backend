@@ -3,6 +3,7 @@ import uuid
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from audit.service import record_audit_log
 from core.database import ensure_utc, utcnow
 from core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from core.pagination import PaginatedResponse
@@ -343,13 +344,34 @@ def update_job(
     return _to_job_response(_load_job_with_relations(db, job_id, org_id))
 
 
-def delete_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> None:
+def delete_job(
+    db: Session,
+    org_id: uuid.UUID,
+    job_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> None:
     job = _load_job_with_relations(db, job_id, org_id)
     job.deleted_at = utcnow()
+    record_audit_log(
+        db,
+        action="job.deleted",
+        resource_type="job",
+        resource_id=job.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"title": job.title},
+    )
     db.commit()
 
 
-def publish_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> JobResponse:
+def publish_job(
+    db: Session,
+    org_id: uuid.UUID,
+    job_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> JobResponse:
     if close_expired_jobs(db, organisation_id=org_id) > 0:
         db.commit()
 
@@ -380,11 +402,26 @@ def publish_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> JobRespons
 
     job.status = JobStatus.PUBLISHED
     job.published_at = job.published_at or now
+    record_audit_log(
+        db,
+        action="job.published",
+        resource_type="job",
+        resource_id=job.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"title": job.title},
+    )
     db.commit()
     return _to_job_response(_load_job_with_relations(db, job_id, org_id))
 
 
-def pause_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> JobResponse:
+def pause_job(
+    db: Session,
+    org_id: uuid.UUID,
+    job_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> JobResponse:
     if close_expired_jobs(db, organisation_id=org_id) > 0:
         db.commit()
 
@@ -396,17 +433,41 @@ def pause_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> JobResponse:
         )
 
     job.status = JobStatus.PAUSED
+    record_audit_log(
+        db,
+        action="job.paused",
+        resource_type="job",
+        resource_id=job.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"title": job.title},
+    )
     db.commit()
     return _to_job_response(_load_job_with_relations(db, job_id, org_id))
 
 
-def close_job(db: Session, org_id: uuid.UUID, job_id: uuid.UUID) -> JobResponse:
+def close_job(
+    db: Session,
+    org_id: uuid.UUID,
+    job_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> JobResponse:
     job = _load_job_with_relations(db, job_id, org_id)
     if job.status == JobStatus.CLOSED:
         raise BadRequestError("Job is already closed.", code="INVALID_JOB_TRANSITION")
 
     job.status = JobStatus.CLOSED
     job.closed_at = utcnow()
+    record_audit_log(
+        db,
+        action="job.closed",
+        resource_type="job",
+        resource_id=job.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"title": job.title},
+    )
     db.commit()
     return _to_job_response(_load_job_with_relations(db, job_id, org_id))
 
@@ -416,11 +477,22 @@ def update_screening_config(
     org_id: uuid.UUID,
     job_id: uuid.UUID,
     payload: JobScreeningUpdateRequest,
+    *,
+    actor_user_id: uuid.UUID | None = None,
 ) -> JobResponse:
     job = _load_job_with_relations(db, job_id, org_id)
     job.ai_screening_enabled = payload.ai_screening_enabled
     job.screening_criteria = (
         payload.screening_criteria.model_dump() if payload.screening_criteria else None
+    )
+    record_audit_log(
+        db,
+        action="job.screening_updated",
+        resource_type="job",
+        resource_id=job.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"ai_screening_enabled": payload.ai_screening_enabled},
     )
     db.commit()
     return _to_job_response(_load_job_with_relations(db, job_id, org_id))
