@@ -84,15 +84,11 @@ Creates a `User` + `ApplicantProfile` and returns tokens immediately.
     "full_name": "Ada Lovelace",
     "phone": "+447700900123",
     "is_active": true,
-    "is_platform_admin": false,
-    "created_at": "2026-12-21T19:00:00Z",
-    "updated_at": "2026-12-21T19:00:00Z"
+    "is_platform_admin": false
   },
   "tokens": {
     "access_token": "<jwt>",
-    "refresh_token": "<jwt>",
-    "token_type": "bearer",
-    "expires_in": 1800
+    "refresh_token": "<jwt>"
   },
   "organisation": null
 }
@@ -183,8 +179,6 @@ Locks/revokes the code after 5 invalid attempts (`OTP_MAX_ATTEMPTS_EXCEEDED`). R
   "phone": "+447700900123",
   "is_active": true,
   "is_platform_admin": false,
-  "created_at": "2026-12-21T19:00:00Z",
-  "updated_at": "2026-12-21T19:05:00Z",
   "has_applicant_profile": true,
   "applicant_profile_id": "1d4c9a11-7a99-4a1a-b2d1-6f3e8c0b4a22",
   "organisations": []
@@ -205,10 +199,10 @@ Verifies current password, revokes all active refresh tokens, and returns a new 
 
 ## Organisations (`/api/organisations`)
 
-### `POST /api/organisations` *(HttpJwtAuth)*
+### `POST /api/organisations/new` *(HttpJwtAuth)*
 Creates a new organisation (`status: "pending"`, `is_personal: false`) with the caller as `owner`.
 
-### `GET /api/organisations` *(HttpJwtAuth)*
+### `GET /api/organisations/all` *(HttpJwtAuth)*
 Lists organisations where the caller has an active membership.
 
 ### `GET /api/organisations/{org_id}/details` *(PermissionAuth — any active member)*
@@ -217,38 +211,38 @@ Returns organisation details.
 ### `PATCH /api/organisations/{org_id}/update` *(PermissionAuth — `owner`, `admin`)*
 Updates `name`, `description`, `website`, `industry`, `location`, or `logo_url`.
 
-### `POST /api/organisations/{org_id}/logo` *(PermissionAuth — `owner`, `admin`)*
+### `POST /api/organisations/{org_id}/logo/upload` *(PermissionAuth — `owner`, `admin`)*
 Uploads or replaces the organisation logo (PNG, JPEG, or WebP, max 2 MB) on Cloudinary (`resource_type: "image"`, public `upload`) and deletes the previous asset.
 
-### `DELETE /api/organisations/{org_id}/logo` *(PermissionAuth — `owner`, `admin`)*
+### `DELETE /api/organisations/{org_id}/logo/del` *(PermissionAuth — `owner`, `admin`)*
 Removes the organisation logo from Cloudinary and clears `logo_url`.
 
 ---
 
 ## Members (`/api/organisations/{org_id}/members`)
 
-### `GET /api/organisations/{org_id}/members` *(PermissionAuth — any active member)*
+### `GET /api/organisations/{org_id}/members/all` *(PermissionAuth — any active member)*
 Lists active members with user info and role.
 
-### `PATCH /api/organisations/{org_id}/members/{member_id}` *(PermissionAuth — `owner`, `admin`)*
+### `PATCH /api/organisations/{org_id}/members/{member_id}/update` *(PermissionAuth — `owner`, `admin`)*
 Changes a member's role. Only `owner` may assign/modify `owner`. The last active `owner` cannot be demoted.
 
-### `DELETE /api/organisations/{org_id}/members/{member_id}` *(PermissionAuth — `owner`, `admin`, or self)*
+### `DELETE /api/organisations/{org_id}/members/{member_id}/remove` *(PermissionAuth — `owner`, `admin`, or self)*
 Deactivates membership (`is_active: false`) to preserve interview history. The last active `owner` cannot be removed.
 
 ---
 
 ## Invitations
 
-### `POST /api/organisations/{org_id}/invitations` *(PermissionAuth — `owner`, `admin`)*
+### `POST /api/organisations/{org_id}/invitations/new-invite` *(PermissionAuth — `owner`, `admin`)*
 Creates and emails an expiring invitation token (`status: "pending"`). Blocked on personal workspaces (`PERSONAL_ORG_NO_INVITES`).
 
 **Request:** `{ "email": "recruiter@acme.example.com", "role": "recruiter" }`
 
-### `GET /api/organisations/{org_id}/invitations` *(PermissionAuth — `owner`, `admin`)*
+### `GET /api/organisations/{org_id}/invitations/all-invites` *(PermissionAuth — `owner`, `admin`)*
 Lists invitations (optional `?status=pending|accepted|revoked|expired`). Lazily expires overdue pending invites.
 
-### `DELETE /api/organisations/{org_id}/invitations/{invitation_id}` *(PermissionAuth — `owner`, `admin`)*
+### `DELETE /api/organisations/{org_id}/invitations/{invitation_id}/del` *(PermissionAuth — `owner`, `admin`)*
 Revokes a pending invitation.
 
 ### `POST /api/organisations/invitations/accept` *(HttpJwtAuth)*
@@ -262,10 +256,10 @@ Accepts an invitation token. Caller's email must match `invitation.email`.
 
 Write operations require `owner`, `admin`, or `recruiter` (`PermissionAuth`). Read operations allow any active member (including `interviewer`).
 
-- `POST /api/organisations/{org_id}/jobs` — Create draft job (`required_skills`, `preferred_skills`, optional `screening_criteria`)
-- `GET /api/organisations/{org_id}/jobs` — Paginated list (`?status=&employment_type=&q=&page=&page_size=`)
-- `GET /api/organisations/{org_id}/jobs/{job_id}` — Job detail
-- `PATCH /api/organisations/{org_id}/jobs/{job_id}` — Edit fields, skills, or screening config
+- `POST /api/organisations/{org_id}/jobs/new` — Create draft job (`required_skills`, `preferred_skills`, optional `screening_criteria`)
+- `GET /api/organisations/{org_id}/jobs/all` — Paginated list (`?status=&employment_type=&q=&page=&page_size=`)
+- `GET /api/organisations/{org_id}/jobs/{job_id}/detail` — Job detail
+- `PATCH /api/organisations/{org_id}/jobs/{job_id}/update` — Edit fields, skills, or screening config
 - `DELETE /api/organisations/{org_id}/jobs/{job_id}` — Soft-delete job
 - `POST /api/organisations/{org_id}/jobs/{job_id}/publish` — Publish (`403 ORG_NOT_VERIFIED` or `ORG_SUSPENDED` unless org is `verified`)
 - `POST /api/organisations/{org_id}/jobs/{job_id}/pause` — Pause published job
@@ -284,35 +278,35 @@ Write operations require `owner`, `admin`, or `recruiter` (`PermissionAuth`). Re
 
 ## Applicants & CVs (`/api/applicants/me`)
 
-- `POST /api/applicants/me` *(HttpJwtAuth)* — Create an applicant profile if the user does not have one (`409` if already exists).
-- `GET /api/applicants/me` *(PermissionAuth — applicant)* — Full profile with education, work experiences, certifications, skills, and active CVs.
-- `PATCH /api/applicants/me` — Update summary fields (`headline`, `summary`, `location`, `linkedin_url`, `portfolio_url`, `years_of_experience`).
-- `POST/GET /api/applicants/me/education`, `PATCH/DELETE /api/applicants/me/education/{item_id}`
-- `POST/GET /api/applicants/me/work-experiences`, `PATCH/DELETE /api/applicants/me/work-experiences/{item_id}`
-- `POST/GET /api/applicants/me/certifications`, `PATCH/DELETE /api/applicants/me/certifications/{item_id}`
-- `GET/PUT /api/applicants/me/skills`, `DELETE /api/applicants/me/skills/{skill_id}`
-- `POST /api/applicants/me/resumes` — Multipart upload (`file`, optional `title`). PDF or DOCX only, magic-byte verified, max 5 MB. Stored on Cloudinary as an authenticated `raw` asset (`version` auto-increments, immutable).
-- `GET /api/applicants/me/resumes` — List active (non-deleted) CVs.
-- `GET /api/applicants/me/resumes/{resume_id}` — CV metadata.
+- `POST /api/applicants/me/new` *(HttpJwtAuth)* — Create an applicant profile if the user does not have one (`409` if already exists).
+- `GET /api/applicants/me/profile` *(PermissionAuth — applicant)* — Full profile with education, work experiences, certifications, skills, and active CVs.
+- `PATCH /api/applicants/me/update` — Update summary fields (`headline`, `summary`, `location`, `linkedin_url`, `portfolio_url`, `years_of_experience`).
+- `POST /api/applicants/me/education/add`, `GET /api/applicants/me/education/list`, `PATCH /api/applicants/me/education/{item_id}/update`, `DELETE /api/applicants/me/education/{item_id}/del`
+- `POST /api/applicants/me/work-experiences/add`, `GET /api/applicants/me/work-experiences/list`, `PATCH /api/applicants/me/work-experiences/{item_id}/update`, `DELETE /api/applicants/me/work-experiences/{item_id}/del`
+- `POST /api/applicants/me/certifications/add`, `GET /api/applicants/me/certifications/all`, `PATCH /api/applicants/me/certifications/{item_id}/update`, `DELETE /api/applicants/me/certifications/{item_id}/del`
+- `GET /api/applicants/me/skills/list`, `PUT /api/applicants/me/skills/update`, `DELETE /api/applicants/me/skills/{skill_id}/del`
+- `POST /api/applicants/me/resumes/upload` — Multipart upload (`file`, optional `title`). PDF or DOCX only, magic-byte verified, max 5 MB. Stored on Cloudinary as an authenticated `raw` asset (`version` auto-increments, immutable).
+- `GET /api/applicants/me/resumes/list` — List active (non-deleted) CVs.
+- `GET /api/applicants/me/resumes/{resume_id}/detail` — CV metadata.
 - `GET /api/applicants/me/resumes/{resume_id}/download` — Download CV (`X-Content-Type-Options: nosniff`).
-- `DELETE /api/applicants/me/resumes/{resume_id}` — Soft-delete CV (underlying file retained for submitted applications).
+- `DELETE /api/applicants/me/resumes/{resume_id}/del` — Soft-delete CV (underlying file retained for submitted applications).
 
 ---
 
 ## Applications
 
 ### Applicant endpoints *(PermissionAuth — applicant)*
-- `POST /api/jobs/{job_id}/applications` — Body: `{ "resume_id", "cover_letter?", "ai_consent": false }`.
+- `POST /api/jobs/{job_id}/applications/apply` — Body: `{ "resume_id", "cover_letter?", "ai_consent": false }`.
   - Sets `screening_pending` when job has AI screening enabled **and** `ai_consent` is `true`; otherwise `awaiting_recruiter_review`.
   - Blocks duplicates (`409 ALREADY_APPLIED`), soft-deleted or foreign CVs (`404 RESUME_NOT_FOUND`), and closed/expired jobs (`400 JOB_NOT_OPEN`).
-- `GET /api/applicants/me/applications` — Paginated list (`?status=&page=&page_size=`).
-- `GET /api/applicants/me/applications/{application_id}` — Detail with resume metadata and stage history.
+- `GET /api/applicants/me/applications/all` — Paginated list (`?status=&page=&page_size=`).
+- `GET /api/applicants/me/applications/{application_id}/detail` — Detail with resume metadata and stage history.
 - `POST /api/applicants/me/applications/{application_id}/withdraw` — Withdraw before final decision (`hired`, `rejected`, `withdrawn`).
 
 ### Organisation endpoints *(PermissionAuth)*
-- `GET /api/organisations/{org_id}/applications` — Any active member. Filters: `?job_id=&status=&q=&ai_consent=&submitted_from=&submitted_to=&page=&page_size=`.
-- `GET /api/organisations/{org_id}/jobs/{job_id}/applications` — Any active member. Applications for one job.
-- `GET /api/organisations/{org_id}/applications/{application_id}` — Any active member. Full detail (applicant profile, career history, skills, CV metadata, stage history).
+- `GET /api/organisations/{org_id}/applications/all` — Any active member. Filters: `?job_id=&status=&q=&ai_consent=&submitted_from=&submitted_to=&page=&page_size=`.
+- `GET /api/organisations/{org_id}/jobs/{job_id}/applications/all` — Any active member. Applications for one job.
+- `GET /api/organisations/{org_id}/applications/{application_id}/detail` — Any active member. Full detail (applicant profile, career history, skills, CV metadata, stage history).
 - `GET /api/organisations/{org_id}/applications/{application_id}/resume` — Any active member. Downloads exact submitted CV (even if applicant soft-deleted it later).
 - `POST /api/organisations/{org_id}/applications/{application_id}/shortlist` — `owner`, `admin`, `recruiter`.
 - `POST /api/organisations/{org_id}/applications/{application_id}/reject` — `owner`, `admin`, `recruiter`.
@@ -331,7 +325,7 @@ Requires `PermissionAuth`.
 
 **Run the Celery worker locally (Upstash-friendly flags):**
 ```bash
-uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gossip --without-mingle --without-heartbeat
+PYTHONPATH=src uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gossip --without-mingle --without-heartbeat
 ```
 
 ---
@@ -355,7 +349,7 @@ uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gos
 - `PATCH /api/organisations/{org_id}/interviews/{interview_id}/reschedule` — `owner`, `admin`, `recruiter`. Updates Google Calendar event if linked.
 - `POST /api/organisations/{org_id}/interviews/{interview_id}/cancel` — `owner`, `admin`, `recruiter`. Deletes Google Calendar event if linked; reverts `interview_scheduled` → `interview_pending` if no other active interviews remain.
 - `PATCH /api/organisations/{org_id}/interviews/{interview_id}/status` — `owner`, `admin`, `recruiter`. Supports `completed` and `no_show`.
-- `POST /api/organisations/{org_id}/interviews/{interview_id}/feedback` — Assigned active interviewer only. **Immutable once submitted** (`409 FEEDBACK_ALREADY_SUBMITTED` on duplicate).
+- `POST /api/organisations/{org_id}/interviews/{interview_id}/submit-feedback` — Assigned active interviewer only. **Immutable once submitted** (`409 FEEDBACK_ALREADY_SUBMITTED` on duplicate).
 
 ### Applicant endpoints *(PermissionAuth — applicant)*
 - `GET /api/applicants/me/interviews/all` — Own interviews (no internal feedback/ratings/sync errors).
