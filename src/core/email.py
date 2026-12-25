@@ -190,3 +190,64 @@ def build_organisation_invitation_email(
         body=body,
         html_body=html_body,
     )
+
+
+def build_screening_result_email(
+    *,
+    to: str,
+    recipient_name: str,
+    job_title: str,
+    applicant_name: str,
+    status: str,
+    score: float | None = None,
+    recommendation: str | None = None,
+    failure_reason: str | None = None,
+) -> EmailMessage:
+    safe_recipient = html.escape(recipient_name)
+    safe_job = html.escape(job_title)
+    safe_applicant = html.escape(applicant_name)
+
+    if status == "completed":
+        subject = f"AI screening completed: {applicant_name} — {job_title}"
+        score_text = f"{score:.1f}/100" if score is not None else "N/A"
+        rec_text = recommendation.replace("_", " ").title() if recommendation else "N/A"
+        body = (
+            f"Hi {recipient_name},\n\n"
+            f"AI CV screening has completed for {applicant_name} ({job_title}).\n"
+            f"Match score: {score_text}\n"
+            f"Recommendation: {rec_text}\n\n"
+            "Please review the evaluation report in Seekr before making a hiring decision.\n"
+        )
+        html_body = (
+            "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+            "max-width: 520px; margin: 0 auto; color: #111827;'>"
+            f"<p>Hi {safe_recipient},</p>"
+            f"<p>AI CV screening completed for <strong>{safe_applicant}</strong> "
+            f"for <strong>{safe_job}</strong>.</p>"
+            f"<p><strong>Match score:</strong> {html.escape(score_text)}<br/>"
+            f"<strong>Recommendation:</strong> {html.escape(rec_text)}</p>"
+            "<p style='color: #6b7280; font-size: 13px;'>"
+            "AI evaluations are assistive only. Please review the full report in Seekr.</p>"
+            "</div>"
+        )
+    else:
+        subject = f"AI screening failed: {applicant_name} — {job_title}"
+        reason_text = failure_reason or "An unexpected error occurred."
+        body = (
+            f"Hi {recipient_name},\n\n"
+            f"AI CV screening failed for {applicant_name} ({job_title}).\n"
+            f"Reason: {reason_text}\n\n"
+            "The application is available for manual review or you can retry screening in Seekr.\n"
+        )
+        html_body = (
+            "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+            "max-width: 520px; margin: 0 auto; color: #111827;'>"
+            f"<p>Hi {safe_recipient},</p>"
+            f"<p>AI CV screening failed for <strong>{safe_applicant}</strong> "
+            f"for <strong>{safe_job}</strong>.</p>"
+            f"<p><strong>Reason:</strong> {html.escape(reason_text)}</p>"
+            "<p>The application has been moved to manual review, and you can retry screening.</p>"
+            "</div>"
+        )
+
+    return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)

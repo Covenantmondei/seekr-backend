@@ -55,6 +55,7 @@ class CVEvaluation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    celery_task_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     recruiter_override_recommendation: Mapped[str | None] = mapped_column(String(50), nullable=True)
