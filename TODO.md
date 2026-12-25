@@ -79,11 +79,11 @@ Interview status tracking
 - Applications per job
 - Applicants per stage
 
-### 11. Hardening and delivery (P0)
+### 11. Hardening and delivery (P0) ✅
 - Audit logs for key actions
 - Tenant isolation, permission and regression tests
 - Rate limiting on auth endpoints
-- Deploy with Nginx, HTTPS, backups and logging
+- Deploy with Nginx, HTTPS, backups and logging (FastAPI Cloud guide & hardening)
 - README, environment guide and demo data
 
 ### Suggested order

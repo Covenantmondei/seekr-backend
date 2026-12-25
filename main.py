@@ -1,4 +1,6 @@
+import logging
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -15,12 +17,14 @@ if _SRC_DIR not in sys.path:
 from core.config import get_settings  # noqa: E402
 from core.exceptions import register_exception_handlers, request_id_ctx  # noqa: E402
 from core.models import load_all_models  # noqa: E402
+from core.rate_limit import get_client_ip  # noqa: E402
 from routers.accounts import auth, users  # noqa: E402
 from routers.admin import organisations as admin_orgs  # noqa: E402
 from routers.applicants import profile as applicant_profile  # noqa: E402
 from routers.applicants import resumes as applicant_resumes  # noqa: E402
 from routers.applications import applicant as applications_applicant  # noqa: E402
 from routers.applications import recruiter as applications_recruiter  # noqa: E402
+from routers.audit import audit_logs as audit_routes  # noqa: E402
 from routers.health import router as health_router  # noqa: E402
 from routers.integrations import google as google_integration  # noqa: E402
 from routers.interviews import applicant as interviews_applicant  # noqa: E402
@@ -36,6 +40,8 @@ from routers.reporting import reports as reporting_routes  # noqa: E402
 from routers.screening import evaluations as screening_evaluations  # noqa: E402
 
 load_all_models()
+
+request_logger = logging.getLogger("seekr.requests")
 
 OPENAPI_TAGS = [
     {"name": "Health", "description": "Service and database health checks."},
@@ -72,6 +78,7 @@ OPENAPI_TAGS = [
     {"name": "Notifications", "description": "In-app notifications and unread tracking."},
     {"name": "Platform Admin", "description": "Verify and suspend organisations (admin only)."},
     {"name": "Reporting", "description": "Organisation vacancy and application pipeline metrics."},
+    {"name": "Audit Logs", "description": "Audit trail for key security and workflow actions."},
 ]
 
 
@@ -106,10 +113,34 @@ def create_app() -> FastAPI:
     ) -> Response:
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         token = request_id_ctx.set(req_id)
+        started = time.perf_counter()
+        client_ip = get_client_ip(request)
         try:
             response = await call_next(request)
+        except Exception:
+            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            request_logger.error(
+                "request_failed method=%s path=%s duration_ms=%s request_id=%s client_ip=%s",
+                request.method,
+                request.url.path,
+                duration_ms,
+                req_id,
+                client_ip,
+            )
+            raise
         finally:
             request_id_ctx.reset(token)
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        request_logger.info(
+            "request_completed method=%s path=%s status=%s duration_ms=%s "
+            "request_id=%s client_ip=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            req_id,
+            client_ip,
+        )
         response.headers["X-Request-ID"] = req_id
         return response
 
@@ -139,6 +170,8 @@ def create_app() -> FastAPI:
     api_router.include_router(notifications_routes.router)
     api_router.include_router(admin_orgs.router)
     api_router.include_router(reporting_routes.router)
+    api_router.include_router(audit_routes.admin_router)
+    api_router.include_router(audit_routes.org_router)
 
     app.include_router(api_router)
 

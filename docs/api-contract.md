@@ -392,3 +392,18 @@ uv run python -c "import sqlite3; c=sqlite3.connect('seekr.db'); c.execute(\"UPD
 
 - `GET /api/organisations/{org_id}/reports/overview` — `total_vacancies`, `active_vacancies`, `vacancies_by_status`, `total_applications`, `applications_per_job`, `applicants_per_stage` (all 11 statuses zero-filled).
 - `GET /api/organisations/{org_id}/reports/jobs/{job_id}` — Single-job application count and stage breakdown.
+
+---
+
+## Audit Logs (`PermissionAuth`)
+
+- `GET /api/admin/audit-logs/all` — Platform admin only. Platform-wide audit trail (`?organisation_id=&user_id=&action=&resource_type=&created_from=&created_to=&page=&page_size=`).
+- `GET /api/organisations/{org_id}/audit-logs/all` — Organisation `owner` / `admin` only. Strictly scoped to `org_id`.
+
+Sensitive fields (`password`, `secret`, `token`, `otp`, `api_key`, `authorization`, `cv_text`, `extracted_text`) are automatically stripped before persistence.
+
+---
+
+## Rate Limiting
+
+Auth endpoints (`/api/auth/login`, `/api/auth/register/*`, `/api/auth/password-reset/request`, `/api/auth/password-reset/confirm`, `/api/auth/refresh`) and `/api/organisations/invitations/accept` enforce fixed-window rate limits backed by `REDIS_URL` (in-memory fallback in test/dev). Exceeded limits return `429 Too Many Requests` with `Retry-After` and error code `RATE_LIMITED`.
