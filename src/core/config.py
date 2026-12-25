@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     max_resume_size_mb: int = Field(default=5, ge=1, le=50)
     max_logo_size_mb: int = Field(default=2, ge=1, le=20)
 
+    redis_url: str = ""
+    celery_task_always_eager: bool = False
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+
+    screening_prompt_version: str = "v1"
+    screening_max_retries: int = Field(default=3, ge=0, le=10)
+    screening_max_cv_chars: int = Field(default=25000, ge=1000, le=100000)
+
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @property

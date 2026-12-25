@@ -23,9 +23,10 @@ from applications.schemas import (
 from core.database import ensure_utc, utcnow
 from core.exceptions import BadRequestError, ConflictError, NotFoundError
 from core.pagination import PaginatedResponse
-from jobs.models import Job, JobStatus
+from jobs.models import Job, JobSkill, JobStatus
 from jobs.service import close_expired_jobs
 from organisations.models import Organisation, OrganisationStatus
+from screening.service import create_pending_evaluation, enqueue_evaluation
 
 FINAL_STATUSES: frozenset[ApplicationStatus] = frozenset(
     {
@@ -235,7 +236,10 @@ def submit_application(
             Organisation.deleted_at.is_(None),
             Organisation.status == OrganisationStatus.VERIFIED,
         )
-        .options(selectinload(Job.organisation))
+        .options(
+            selectinload(Job.organisation),
+            selectinload(Job.job_skills).selectinload(JobSkill.skill),
+        )
     )
     if job is None:
         raise NotFoundError("Job not found.", code="JOB_NOT_FOUND")
@@ -315,7 +319,15 @@ def submit_application(
         changed_by_user_id=None,
         reason=next_reason,
     )
+    pending_eval_id: uuid.UUID | None = None
+    if next_status == ApplicationStatus.SCREENING_PENDING:
+        pending_eval = create_pending_evaluation(db, application, job)
+        pending_eval_id = pending_eval.id
+
     db.commit()
+    if pending_eval_id is not None:
+        enqueue_evaluation(db, pending_eval_id)
+
     return get_applicant_application(db, profile.id, application.id)
 
 
