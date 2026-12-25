@@ -74,7 +74,9 @@ def update_organisation(
     ),
     db: Session = Depends(get_db),
 ) -> OrganisationResponse:
-    return OrganisationResponse.model_validate(service.update_organisation(db, org_id, payload))
+    return OrganisationResponse.model_validate(
+        service.update_organisation(db, org_id, payload, actor_user_id=_member.user_id)
+    )
 
 
 @router.post(

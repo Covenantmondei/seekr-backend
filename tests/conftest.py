@@ -12,13 +12,18 @@ from sqlalchemy.orm import Session, sessionmaker
 os.environ["ENVIRONMENT"] = "test"
 os.environ["DEBUG"] = "false"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-at-least-32-characters-long"
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["REDIS_URL"] = ""
+os.environ["CELERY_TASK_ALWAYS_EAGER"] = "false"
+
+from main import create_app
 
 from core.database import Base, register_sqlite_pragmas
 from core.dependencies import get_db, get_mailer, get_storage
 from core.email import EmailMessage
 from core.models import load_all_models
+from core.rate_limit import reset_in_memory_limiter
 from core.storage import ResourceType, StoredAsset
-from main import create_app
 
 load_all_models()
 
@@ -114,6 +119,13 @@ def mailer() -> CapturingMailer:
 @pytest.fixture()
 def storage() -> InMemoryFileStorage:
     return InMemoryFileStorage()
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter() -> Generator[None]:
+    reset_in_memory_limiter()
+    yield
+    reset_in_memory_limiter()
 
 
 @pytest.fixture()

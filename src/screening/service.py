@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from applicants.models import ApplicantProfile, Resume
 from applicants.service import read_resume_bytes
 from applications.models import Application, ApplicationStageHistory, ApplicationStatus
+from audit.service import record_audit_log
 from core.config import get_settings
 from core.database import utcnow
 from core.email import EmailSender, build_screening_result_email
@@ -492,6 +493,15 @@ def retry_application_evaluation(
                 reason="AI CV screening retry requested",
             )
         )
+    record_audit_log(
+        db,
+        action="screening.retried",
+        resource_type="cv_evaluation",
+        resource_id=evaluation.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={"application_id": str(app.id)},
+    )
     db.commit()
     enqueue_evaluation(db, evaluation.id)
     db.refresh(evaluation)
@@ -520,6 +530,19 @@ def override_evaluation(
     row.recruiter_override_reason = payload.reason
     row.overridden_by_user_id = actor_user_id
     row.overridden_at = utcnow()
+    record_audit_log(
+        db,
+        action="screening.overridden",
+        resource_type="cv_evaluation",
+        resource_id=row.id,
+        user_id=actor_user_id,
+        organisation_id=org_id,
+        details={
+            "application_id": str(application_id),
+            "recommendation": payload.recommendation.value,
+            "reason": payload.reason,
+        },
+    )
     db.commit()
     db.refresh(row)
     return CVEvaluationResponse.model_validate(row)
