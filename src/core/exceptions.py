@@ -76,6 +76,21 @@ class UnprocessableError(AppException):
     default_code = "UNPROCESSABLE_ENTITY"
 
 
+class RateLimitError(AppException):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    default_code = "RATE_LIMITED"
+
+    def __init__(
+        self,
+        message: str = "Too many requests. Please try again later.",
+        *,
+        retry_after: int = 60,
+        details: Any = None,
+    ) -> None:
+        super().__init__(message, code="RATE_LIMITED", details=details)
+        self.retry_after = max(1, int(retry_after))
+
+
 def build_error_payload(
     *,
     code: str,
@@ -95,6 +110,9 @@ def build_error_payload(
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppException)
     async def _handle_app_exception(_request: Request, exc: AppException) -> JSONResponse:
+        headers: dict[str, str] | None = None
+        if isinstance(exc, RateLimitError):
+            headers = {"Retry-After": str(exc.retry_after)}
         return JSONResponse(
             status_code=exc.status_code,
             content=build_error_payload(
@@ -102,6 +120,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 message=exc.message,
                 details=exc.details,
             ),
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)

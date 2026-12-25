@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://127.0.0.1:8000/api/integrations/google/callback"
     token_encryption_key: str = ""
 
+    rate_limit_enabled: bool = True
+
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @property
@@ -80,12 +82,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_required_secrets(self) -> "Settings":
-        if self.environment == "prod" and (
-            self.jwt_secret_key == DEFAULT_DEV_SECRET or len(self.jwt_secret_key) < 32
-        ):
-            raise ValueError(
-                "JWT_SECRET_KEY must be set to a random secret of at least 32 characters in prod."
-            )
+        if self.environment == "prod":
+            if self.jwt_secret_key == DEFAULT_DEV_SECRET or len(self.jwt_secret_key) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be set to a random secret of at least "
+                    "32 characters in prod."
+                )
+            if self.debug:
+                raise ValueError("DEBUG must be false in production.")
+            if any(origin.strip() == "*" for origin in self.cors_origins):
+                raise ValueError("CORS_ORIGINS cannot contain '*' in production.")
         if self.environment != "test":
             missing_cloudinary = [
                 name
