@@ -333,3 +333,30 @@ Requires `PermissionAuth`.
 ```bash
 uv run celery -A core.celery_app:celery_app worker --loglevel=info --without-gossip --without-mingle --without-heartbeat
 ```
+
+---
+
+## Google Calendar & Meet OAuth (`/api/integrations/google`)
+
+- `GET /api/integrations/google/connect` *(HttpJwtAuth)* — Returns signed Google OAuth authorization URL.
+- `GET /api/integrations/google/callback` *(Public, signed `state`)* — Exchanges code, encrypts tokens with Fernet (`TOKEN_ENCRYPTION_KEY`), redirects to frontend (or returns JSON with `?format=json`).
+- `GET /api/integrations/google/status` *(HttpJwtAuth)* — Connection status and Google email (never exposes tokens).
+- `DELETE /api/integrations/google/disconnect` *(HttpJwtAuth)* — Revokes token (best-effort) and disconnects.
+
+---
+
+## Human Interviews
+
+### Organisation endpoints *(PermissionAuth)*
+- `POST /api/organisations/{org_id}/applications/{application_id}/interviews/new` — `owner`, `admin`, `recruiter`. Requires application status in `shortlisted`, `interview_pending`, `interview_scheduled`, or `interview_completed`. Auto-creates Google Meet link when `interview_type="video"` and connected; never blocks on Google failures.
+- `GET /api/organisations/{org_id}/applications/{application_id}/interviews/all` — Any active member (`interviewer` sees only assigned).
+- `GET /api/organisations/{org_id}/interviews/all` — Paginated org list (`?job_id=&status=&interview_type=&assigned_to_me=&page=&page_size=`).
+- `GET /api/organisations/{org_id}/interviews/{interview_id}/detail` — Interview detail with interviewers & feedback.
+- `PATCH /api/organisations/{org_id}/interviews/{interview_id}/reschedule` — `owner`, `admin`, `recruiter`. Updates Google Calendar event if linked.
+- `POST /api/organisations/{org_id}/interviews/{interview_id}/cancel` — `owner`, `admin`, `recruiter`. Deletes Google Calendar event if linked; reverts `interview_scheduled` → `interview_pending` if no other active interviews remain.
+- `PATCH /api/organisations/{org_id}/interviews/{interview_id}/status` — `owner`, `admin`, `recruiter`. Supports `completed` and `no_show`.
+- `POST /api/organisations/{org_id}/interviews/{interview_id}/feedback` — Assigned active interviewer only. **Immutable once submitted** (`409 FEEDBACK_ALREADY_SUBMITTED` on duplicate).
+
+### Applicant endpoints *(PermissionAuth — applicant)*
+- `GET /api/applicants/me/interviews/all` — Own interviews (no internal feedback/ratings/sync errors).
+- `GET /api/applicants/me/interviews/{interview_id}/detail` — Applicant-safe interview detail.

@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     screening_max_retries: int = Field(default=3, ge=0, le=10)
     screening_max_cv_chars: int = Field(default=25000, ge=1000, le=100000)
 
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://127.0.0.1:8000/api/integrations/google/callback"
+    token_encryption_key: str = ""
+
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @property

@@ -251,3 +251,71 @@ def build_screening_result_email(
         )
 
     return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)
+
+
+def build_interview_email(
+    *,
+    to: str,
+    recipient_name: str,
+    action: str,
+    job_title: str,
+    organisation_name: str,
+    interview_type: str,
+    scheduled_at_iso: str,
+    duration_minutes: int,
+    location_or_link: str | None = None,
+    instructions: str | None = None,
+    cancellation_reason: str | None = None,
+) -> EmailMessage:
+    safe_recipient = html.escape(recipient_name)
+    safe_job = html.escape(job_title)
+    safe_org = html.escape(organisation_name)
+    safe_type = html.escape(interview_type.replace("_", " ").title())
+    safe_time = html.escape(scheduled_at_iso)
+
+    action_labels = {
+        "scheduled": "Interview scheduled",
+        "rescheduled": "Interview rescheduled",
+        "cancelled": "Interview cancelled",
+    }
+    heading = action_labels.get(action, "Interview update")
+    subject = f"{heading}: {job_title} — {organisation_name}"
+
+    lines = [
+        f"Hi {recipient_name},",
+        "",
+        (
+            f"Your {interview_type} interview for {job_title} "
+            f"at {organisation_name} has been {action}."
+        ),
+        f"Time (UTC): {scheduled_at_iso}",
+        f"Duration: {duration_minutes} minutes",
+    ]
+    if action != "cancelled" and location_or_link:
+        lines.append(f"Location / Link: {location_or_link}")
+    if action != "cancelled" and instructions:
+        lines.append(f"Instructions: {instructions}")
+    if action == "cancelled" and cancellation_reason:
+        lines.append(f"Reason: {cancellation_reason}")
+    body = "\n".join(lines) + "\n"
+
+    extra_html = ""
+    if action != "cancelled" and location_or_link:
+        extra_html += f"<br/><strong>Location / Link:</strong> {html.escape(location_or_link)}"
+    if action != "cancelled" and instructions:
+        extra_html += f"<br/><strong>Instructions:</strong> {html.escape(instructions)}"
+    if action == "cancelled" and cancellation_reason:
+        extra_html += f"<br/><strong>Reason:</strong> {html.escape(cancellation_reason)}"
+
+    html_body = (
+        "<div style='font-family: -apple-system, BlinkMacSystemFont, sans-serif; "
+        "max-width: 520px; margin: 0 auto; color: #111827;'>"
+        f"<p>Hi {safe_recipient},</p>"
+        f"<p>Your {safe_type} interview for <strong>{safe_job}</strong> "
+        f"at <strong>{safe_org}</strong> has been <strong>{html.escape(action)}</strong>.</p>"
+        f"<p><strong>Time (UTC):</strong> {safe_time}"
+        f"<br/><strong>Duration:</strong> {duration_minutes} minutes"
+        f"{extra_html}</p>"
+        "</div>"
+    )
+    return EmailMessage(to=to, subject=subject, body=body, html_body=html_body)
