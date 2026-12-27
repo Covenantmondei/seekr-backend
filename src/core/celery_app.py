@@ -17,12 +17,11 @@ load_all_models()
 def create_celery_app() -> Celery:
     settings = get_settings()
     broker_url = settings.redis_url.strip() or "memory://"
-    backend_url = settings.redis_url.strip() if settings.redis_url.strip() else "cache+memory://"
 
     app = Celery(
         "seekr",
         broker=broker_url,
-        backend=backend_url,
+        backend=None,
         include=["screening.tasks", "notifications.tasks"],
     )
 
@@ -30,25 +29,27 @@ def create_celery_app() -> Celery:
         "task_serializer": "json",
         "accept_content": ["json"],
         "result_serializer": "json",
+        "task_ignore_result": True,
         "timezone": "UTC",
         "enable_utc": True,
         "task_acks_late": True,
         "worker_prefetch_multiplier": 1,
-        "result_expires": 3600,
         "task_always_eager": settings.celery_task_always_eager,
         "task_eager_propagates": False,
+        "worker_send_task_events": False,
+        "task_send_sent_event": False,
         "broker_connection_retry_on_startup": True,
         "broker_transport_options": {
             "visibility_timeout": 3600,
             "socket_connect_timeout": 10,
             "socket_timeout": 15,
+            "socket_keepalive": True,
+            "retry_on_timeout": True,
         },
     }
 
     if broker_url.startswith("rediss://"):
-        ssl_opts = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
-        conf["broker_use_ssl"] = ssl_opts
-        conf["redis_backend_use_ssl"] = ssl_opts
+        conf["broker_use_ssl"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
 
     app.conf.update(**conf)
     return app
