@@ -38,20 +38,10 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     url = get_database_url()
-    connectable = create_db_engine(url)
     is_sqlite = url.startswith("sqlite")
-
-    if not is_sqlite:
-        connectable.dispose()
-        from sqlalchemy import engine_from_config
-
-        configuration = config.get_section(config.config_ini_section, {})
-        configuration["sqlalchemy.url"] = url
-        connectable = engine_from_config(
-            configuration,
-            prefix="sqlalchemy.",
-            poolclass=pool.NullPool,
-        )
+    connectable = (
+        create_db_engine(url) if is_sqlite else create_db_engine(url, poolclass=pool.NullPool)
+    )
 
     with connectable.connect() as connection:
         context.configure(
