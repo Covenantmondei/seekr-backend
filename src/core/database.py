@@ -75,10 +75,42 @@ def register_sqlite_pragmas(db_engine: Engine) -> None:
         cursor.close()
 
 
-def create_db_engine(database_url: str) -> Engine:
-    is_sqlite = database_url.startswith("sqlite")
-    connect_args = {"check_same_thread": False} if is_sqlite else {}
-    db_engine = create_engine(database_url, connect_args=connect_args, future=True)
+def normalize_database_url(database_url: str) -> str:
+    """Normalize Postgres URLs to use psycopg v3 driver when no driver is specified."""
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + database_url[len("postgresql://") :]
+    return database_url
+
+
+def create_db_engine(database_url: str, *, poolclass: Any = None) -> Engine:
+    normalized_url = normalize_database_url(database_url)
+    is_sqlite = normalized_url.startswith("sqlite")
+    if is_sqlite:
+        connect_args: dict[str, Any] = {"check_same_thread": False}
+    else:
+        # Supabase / PgBouncer transaction poolers (port 6543) do not support
+        # server-side prepared statements in psycopg v3.
+        connect_args = {"prepare_threshold": None}
+        if (
+            "sslmode=" not in normalized_url
+            and "localhost" not in normalized_url
+            and "127.0.0.1" not in normalized_url
+        ):
+            connect_args["sslmode"] = "require"
+
+    kwargs: dict[str, Any] = {
+        "connect_args": connect_args,
+        "future": True,
+        "pool_pre_ping": not is_sqlite,
+    }
+    if not is_sqlite and poolclass is None:
+        kwargs["pool_recycle"] = 300
+    if poolclass is not None:
+        kwargs["poolclass"] = poolclass
+
+    db_engine = create_engine(normalized_url, **kwargs)
     if is_sqlite:
         register_sqlite_pragmas(db_engine)
     return db_engine
